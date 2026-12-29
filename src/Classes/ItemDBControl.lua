@@ -23,7 +23,8 @@ local ItemDBClass = newClass("ItemDBControl", "ListControl")
 ---@param db ItemDBData
 ---@param dbType "RARE"|"UNIQUE"
 function ItemDBClass:ItemDBControl(anchor, rect, itemsTab, db, dbType)
-	self:ListControl(anchor, rect, 16, "VERTICAL", false)
+	self:ListControl(anchor, rect, 20, "VERTICAL", false)
+	self.rowPadding = 2
 	self.itemsTab = itemsTab
 	self.db = db
 	self.dbType = dbType

@@ -56,6 +56,9 @@ local socketDropList = {
 	{ label = colorCodes.SCION.."S", color = "W" }
 }
 
+-- Slots that begin a new group in the list of equipped items
+local slotGroupStart = { ["Helmet"] = true, ["Amulet"] = true, ["Charm 1"] = true, ["Flask 1"] = true, ["Arm 1"] = true }
+
 local baseSlots = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3","Belt", "Charm 1", "Charm 2", "Charm 3", "Charm 4", "Charm 5", "Charm 6", "Flask 1", "Flask 2", "Arm 1", "Arm 2", "Leg 1", "Leg 2", "Prospero's Coin 1", "Prospero's Coin 2" }
 
 local characterRuneSlotList = {
@@ -195,7 +198,7 @@ function ItemsTabClass:ItemsTab(build)
 
 	-- x offset for all of the left side item tab controls since they are
 	-- anchored to one another from top to bottom
-	local selectorsXOffset = 129
+	local selectorsXOffset = 118
 	-- Set selector
 	self.controls.setSelect = new("DropDownControl"):DropDownControl({ "TOPLEFT", self, "TOPLEFT" }, { selectorsXOffset, 8, 216, 20 }, nil, function(index, value)
 		self:SetActiveItemSet(self.itemSetOrderList[index])
@@ -266,7 +269,8 @@ function ItemsTabClass:ItemsTab(build)
 		end
 	end
 	for index, slotName in ipairs(baseSlots) do
-		local slot = new("ItemSlotControl"):ItemSlotControl({ "TOPLEFT", prevSlot, "BOTTOMLEFT" }, 0, 2, self, slotName)
+		local slot = new("ItemSlotControl"):ItemSlotControl({ "TOPLEFT", prevSlot, "BOTTOMLEFT" }, 0, slotGroupStart[slotName] and 10 or 2, self, slotName)
+		slot.collapseY = slotGroupStart[slotName] and 8
 		addSlot(slot)
 		local weaponSetSlots
 		if slotName:match("Weapon") then
@@ -389,7 +393,7 @@ function ItemsTabClass:ItemsTab(build)
 		self.sockets[node.id] = socketControl
 		addSlot(socketControl)
 	end
-	self.controls.slotHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.slotAnchor, "TOPLEFT" }, { 0, -4, 0, 16 }, "^7Equipped items:")
+	self.controls.slotHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.slotAnchor, "TOPLEFT" }, { 0, -4, 0, 16 }, "^7Equipped:")
 	-- Built right to left so that the other buttons collapse into set III's place while it is hidden
 	local weaponSwapAnchor, weaponSwapRect = { "BOTTOMRIGHT", self.slotAnchor, "TOPRIGHT" }, { 0, -2, 18, 18 }
 	for set = 3, 1, -1 do
@@ -416,11 +420,11 @@ function ItemsTabClass:ItemsTab(build)
 	if main.portraitMode then
 		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPRIGHT", self.lastSlot, "BOTTOMRIGHT" }, { 0, 0, 360, 308 }, self, true)
 	else
-		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPLEFT", self.controls.setManage, "TOPRIGHT" }, { 40, 20, 360, 308 }, self, true)
+		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPLEFT", self.controls.setManage, "TOPRIGHT" }, { 62, 20, 360, 308 }, self, true)
 	end
 
 	-- Database selector
-	self.controls.selectDBLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.itemList, "BOTTOMLEFT" }, { 0, 14, 0, 16 }, "^7Import from:")
+	self.controls.selectDBLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.itemList, "BOTTOMLEFT" }, { 0, 14, 0, 16 }, "^7Browse:")
 	self.controls.selectDBLabel.shown = function()
 		return self.height < 980
 	end
@@ -433,7 +437,7 @@ function ItemsTabClass:ItemsTab(build)
 	self.controls.uniqueButton.locked = function() return self.selectedDB == "UNIQUE" end
 
 	-- Rare Templates Button
-	self.controls.rareButton = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.selectDBLabel, "RIGHT" }, { 120, 0, 110, 18 }, "Rare Templates", function()
+	self.controls.rareButton = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.selectDBLabel, "RIGHT" }, { 120, 0, 110, 18 }, "Rare templates", function()
 	    self.selectedDB = "RARE"
 	end)
 	self.controls.rareButton.locked = function() return self.selectedDB == "RARE" end
@@ -460,6 +464,7 @@ function ItemsTabClass:ItemsTab(build)
 	self.controls.craftDisplayItem = new("ButtonControl"):ButtonControl({ "TOPLEFT", main.portraitMode and self.controls.setManage or self.controls.itemList, "TOPRIGHT" }, { 20, main.portraitMode and 0 or -20, 120, 20 }, "Craft item...", function()
 		self:CraftItem()
 	end)
+	self.controls.craftDisplayItem.style = "PRIMARY"
 	self.controls.craftDisplayItem.shown = function()
 		return self.displayItem == nil
 	end
@@ -467,19 +472,18 @@ function ItemsTabClass:ItemsTab(build)
 		self:EditDisplayItemText()
 	end)
 	self.controls.displayItemTip = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 8, 100, 16 },
-[[^7Double-click an item from one of the lists,
-or copy and paste an item from in game
-(hover over the item and Ctrl+C) to view or edit
-the item and add it to your build. You can
-also clone an item within Path of Building by
-copying and pasting it with Ctrl+C and Ctrl+V.
+[[^xDDB56BFrom the game
+^7Point at the item in game and press Ctrl+C,
+then come back here and press Ctrl+V.
 
-You can Control + Click an item to equip it, or
-drag it onto the slot.  This will also add it to
-your build if it's from the unique/template list.
-If there's 2 slots an item can go in,
-holding Shift will put it in the second.]])
-	self.controls.sharedItemList = new("SharedItemListControl"):SharedItemListControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 232, 340, 308 }, self, true)
+^xDDB56BFrom the lists on the left
+^7Ctrl+click an item to equip it, or drag it to a slot.
+Add Shift to use the second ring or weapon slot.
+Double-click an item to look at it or change it first.
+
+^xDDB56BFrom scratch
+^7Use the buttons above.]])
+	self.controls.sharedItemList = new("SharedItemListControl"):SharedItemListControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 236, 340, 308 }, self, true)
 
 	-- Display item
 	self.displayItemTooltip = new("Tooltip"):Tooltip()
@@ -657,7 +661,7 @@ holding Shift will put it in the second.]])
 	self.controls.displayItemSectionSockets = new("Control"):Control({ "TOPLEFT", self.controls.displayItemSectionVariant, "BOTTOMLEFT" }, { 0, 0, 0, function()
 		return canHaveAugmentSockets(self.displayItem) and 28 or 0
 	end})
-	self.controls.displayItemSocketRune = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.displayItemSectionSockets, "TOPLEFT" }, { 0, 0, 36, 20 }, "^x7F7F7FS")
+	self.controls.displayItemSocketRune = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.displayItemSectionSockets, "TOPLEFT" }, { 0, 0, 0, 16 }, "^7Rune sockets:")
 	self.controls.displayItemSocketRune.shown = function()
 		return canHaveAugmentSockets(self.displayItem)
 	end
@@ -679,7 +683,7 @@ holding Shift will put it in the second.]])
 	self.controls.displayItemSocketRuneEdit.shown = self.controls.displayItemSocketRune
 
 	-- Jewel Sockets // shown where Runes are shown
-	self.controls.displayItemSocketJewel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.displayItemSocketRune, "TOPLEFT" }, { 70, 0, 36, 20 }, "^x7F7F7FJ")
+	self.controls.displayItemSocketJewel = new("LabelControl"):LabelControl({ "LEFT", self.controls.displayItemSocketRune, "RIGHT" }, { 68, 0, 0, 16 }, "^7Jewel sockets:")
 	self.controls.displayItemSocketJewelEdit = new("EditControl"):EditControl({ "LEFT", self.controls.displayItemSocketJewel, "RIGHT" }, { 2, 0, 50, 20 }, nil, nil, "%D", 1, function(buf)
 		local count = tonumber(buf) or 0
 		if count > 6 then
@@ -1560,7 +1564,8 @@ function ItemsTabClass:Draw(viewPort, inputEvents)
 	self.controls.scrollBarV.y = viewPort.y
 	do
 		local maxY = select(2, self.lastSlot:GetPos()) + 24
-		local maxX = self.anchorDisplayItem:GetPos() + 462
+		-- The third column is only as wide as an open item while there is one
+		local maxX = self.anchorDisplayItem:GetPos() + (self.displayItem and 462 or 344)
 		if self.displayItem then
 			local x, y = self.controls.displayItemTooltipAnchor:GetPos()
 			local ttW, ttH = self.displayItemTooltip:GetDynamicSize(viewPort)
@@ -1600,8 +1605,7 @@ function ItemsTabClass:Draw(viewPort, inputEvents)
 			elseif event.key == "e" then
 				local mOverControl = self:GetMouseOverControl()
 				if mOverControl and mOverControl._className == "ItemSlotControl" and mOverControl.selItemId ~= 0 then
-					-- Trigger itemList's double click procedure
-					self.controls.itemList:OnSelClick(0, mOverControl.selItemId, true)
+					self:EditEquippedItem(mOverControl)
 				end
 			elseif event.key == "z" and IsKeyDown("CTRL") then
 				self:Undo()
@@ -1689,7 +1693,7 @@ function ItemsTabClass:Draw(viewPort, inputEvents)
 	if main.portraitMode then
 		self.controls.itemList:SetAnchor("TOPRIGHT", self.lastSlot, "BOTTOMRIGHT", 0, 40)
 	else
-		self.controls.itemList:SetAnchor("TOPLEFT", self.controls.setManage, "TOPRIGHT", 40, 20)
+		self.controls.itemList:SetAnchor("TOPLEFT", self.controls.setManage, "TOPRIGHT", 62, 20)
 	end
 	self.controls.craftDisplayItem:SetAnchor("TOPLEFT", main.portraitMode and self.controls.setManage or self.controls.itemList, "TOPRIGHT", 20, main.portraitMode and 0 or -20)
 	self.anchorDisplayItem:SetAnchor("TOPLEFT", main.portraitMode and self.controls.setManage or self.controls.itemList, "TOPRIGHT", 20, main.portraitMode and 0)
@@ -1703,6 +1707,15 @@ function ItemsTabClass:Draw(viewPort, inputEvents)
 	end
 
 	self.controls.specSelect:SetList(self.build.treeTab:GetSpecList())
+end
+
+---Opens the item in the given slot for viewing and editing
+---@param slot ItemSlotControl
+function ItemsTabClass:EditEquippedItem(slot)
+	if self.items[slot.selItemId] then
+		-- Trigger itemList's double click procedure
+		self.controls.itemList:OnSelClick(0, slot.selItemId, true)
+	end
 end
 
 -- The third weapon set is only available with "Gain an additional Weapon Set"

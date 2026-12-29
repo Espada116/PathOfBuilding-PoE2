@@ -219,9 +219,10 @@ function GemSelectClass:BuildList(buf)
 			end
 		end
 	else
-		-- nothing in buffer
+		-- nothing in buffer, so offer what usually goes in this slot: a skill gem first, then supports
+		-- Typing a name still finds every gem
 		for gemId, gemData in pairs(self.gems) do
-			if self:FilterSupport(gemId, gemData) then
+			if self:FilterSupport(gemId, gemData) and (self.index > 1) == (gemData.grantedEffect.support == true) then
 				t_insert(self.list, gemId)
 			end
 		end

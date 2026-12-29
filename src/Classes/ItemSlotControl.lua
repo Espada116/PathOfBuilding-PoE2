@@ -20,7 +20,7 @@ local ItemSlotClass = newClass("ItemSlotControl", "DropDownControl")
 ---@param slotLabel? string
 ---@param nodeId integer?
 function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLabel, nodeId)
-	self:DropDownControl(anchor, {x, y, 310, 20}, { }, function(index, value)
+	self:DropDownControl(anchor, {x, y, 262, 20}, { }, function(index, value)
 		if self.items[index] ~= self.selItemId then
 			self:SetSelItemId(self.items[index])
 			itemsTab:PopulateSlots()
@@ -29,6 +29,7 @@ function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLab
 		end
 	end)
 	self.anchor.collapse = true
+	self.maxDroppedWidth = 420
 	self.enabled = function()
 		return #self.items > 1
 	end
@@ -40,8 +41,18 @@ function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLab
 	self.selItemId = 0
 	self.slotName = slotName
 	self.slotNum = tonumber(baseWeaponSlotName(slotName):match("%d+$") or slotName:match("%d+"))
+	self.controls.editButton = new("ButtonControl"):ButtonControl({"LEFT",self,"RIGHT"}, {2, 0, 34, 20}, "Edit", function()
+		itemsTab:EditEquippedItem(self)
+	end)
+	self.controls.editButton.textHeight = 14
+	self.controls.editButton.enabled = function()
+		return itemsTab.items[self.selItemId] ~= nil
+	end
+	self.controls.editButton.tooltipText = "View and change this item (E)"
 	if data.buildFileInventorySlotMap[slotName] then
-		self.controls.noteButton = new("ButtonControl"):ButtonControl({"LEFT",self,"RIGHT"}, {2, 0, 20, 20}, "~", function()
+		self.controls.noteButton = new("ButtonControl"):ButtonControl({"LEFT",self.controls.editButton,"RIGHT"}, {2, 0, 36, 20}, function()
+			return (self.note and self.note ~= "" and Theme.giltCode or "") .. "Note"
+		end, function()
 			local item = itemsTab.items[self.selItemId]
 			main:OpenNoteEditPopup(self.slotName, self.note or "", function(note)
 				self.note = note
@@ -50,6 +61,7 @@ function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLab
 				itemsTab.build.buildFlag = true
 			end, item and BuildExportPoE2.ItemAdditionalText(item))
 		end)
+		self.controls.noteButton.textHeight = 14
 		self.controls.noteButton.tooltipFunc = function(tooltip)
 			tooltip:Clear()
 			tooltip:AddBuildPlannerNote(14, self.note and self.note ~= "" and self.note or "Add a note for this item slot")
@@ -88,7 +100,7 @@ function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLab
 		local item = itemsTab.items[self.items[index]]
 		-- not selControl.ListControl allows hover when All Items or Unique/Rare DB Sections are in focus
 		if main.popups[1] or mode == "OUT" or not item
-			or self.controls.noteButton and self:GetMouseOverControl() == self.controls.noteButton -- Note button has its own tooltip
+			or self:GetMouseOverControl() and self:GetMouseOverControl() ~= self.controls.activate -- The buttons have their own tooltips
 			or (not self.dropped and itemsTab.selControl and itemsTab.selControl ~= self.controls.activate and not itemsTab.selControl.ListControl) then
 			tooltip:Clear(true)
 			elseif tooltip:CheckForUpdate(item, launch.devModeAlt, itemsTab.build.outputRevision, IsKeyDown("SHIFT")) then
@@ -160,6 +172,7 @@ function ItemSlotClass:UpdateEquippedDetails()
 			entry.detail = equipped[self.items[index]] and "^8(equipped)" or nil
 		end
 	end
+	self:CheckDroppedWidth(true)
 end
 
 function ItemSlotClass:CanReceiveDrag(type, value)
@@ -204,8 +217,8 @@ function ItemSlotClass:OnKeyDown(key)
 		return
 	end
 	local mOverControl = self:GetMouseOverControl()
-	-- Notes don't care if the item slot is enabled or not
-	if mOverControl and mOverControl == self.controls.noteButton then
+	-- The buttons don't care if the item slot is enabled or not
+	if mOverControl and (mOverControl == self.controls.noteButton or mOverControl == self.controls.editButton) then
 		return mOverControl:OnKeyDown(key)
 	end
 	if not self:IsEnabled() then

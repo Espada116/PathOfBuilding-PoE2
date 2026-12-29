@@ -96,21 +96,20 @@ function SkillsTabClass:SkillsTab(build)
 	end)
 
 	-- Socket group list
-	self.controls.groupList = new("SkillListControl"):SkillListControl({ "TOPLEFT", self, "TOPLEFT" }, { 20, 54, 360, 300 }, self)
+	self.controls.groupList = new("SkillListControl"):SkillListControl({ "TOPLEFT", self, "TOPLEFT" }, { 20, 58, 360, function()
+		return m_max(m_min((self.height or 800) - 330, 480), 200)
+	end }, self)
 	self.controls.groupTip = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.groupList, "BOTTOMLEFT" }, { 0, 8, 0, 14 },
 [[
-^7Usage Tips:
-- You can copy/paste socket groups using Ctrl+C and Ctrl+V.
-- Ctrl + Click to enable/disable socket groups.
-- Ctrl + Right click to include/exclude in FullDPS calculations.
-- Right click to set as the Main skill group.
-]]
+^x9AA7B4Right-click a skill to make it the main one. Drag to reorder.
+Ctrl+click turns it on or off. Ctrl+C and Ctrl+V copy it.
+Ctrl+right-click adds it to Full DPS or takes it out.]]
 	)
 
 	-- Gem options
 	local optionInputsX = 170
-	local optionInputsY = 45
-	self.controls.optionSection = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.groupList, "BOTTOMLEFT" }, { 0, optionInputsY + 50, 360, 150 }, "Gem Options")
+	local optionInputsY = 20
+	self.controls.optionSection = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.groupList, "BOTTOMLEFT" }, { 0, optionInputsY + 50, 360, 150 }, "Choosing gems")
 	self.controls.sortGemsByDPS = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.controls.groupList, "BOTTOMLEFT" }, { optionInputsX, optionInputsY + 70, 20 }, "Sort gems by DPS:", function(state)
 		self.sortGemsByDPS = state
 	end, nil, true)
@@ -139,21 +138,69 @@ function SkillsTabClass:SkillsTab(build)
 		self.showLegacyGems = state
 	end)
 
+	self.gemSlots = { }
+
 	-- Socket group details
 	if main.portraitMode then
 		self.anchorGroupDetail = new("Control"):Control({ "TOPLEFT", self.controls.optionSection, "BOTTOMLEFT" }, { 0, 20, 0, 0 })
 	else
-		self.anchorGroupDetail = new("Control"):Control({ "TOPLEFT", self.controls.groupList, "TOPRIGHT" }, { 20, 0, 0, 0 })
+		self.anchorGroupDetail = new("Control"):Control({ "TOPLEFT", self.controls.groupList, "TOPRIGHT" }, { 34, 0, 0, 0 })
 	end
 	self.anchorGroupDetail.shown = function()
 		return self.displayGroup ~= nil
 	end
-	self.controls.groupLabel = new("EditControl"):EditControl({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 0, 0, 380, 20 }, nil, "Label", "%c", 50, function(buf)
+	self.controls.groupLabel = new("EditControl"):EditControl({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 0, 78, 380, 20 }, nil, "Custom name", "%c", 50, function(buf)
 		self.displayGroup.label = buf
 		self:ProcessSocketGroup(self.displayGroup)
 		self:AddUndoState()
 		self.build.buildFlag = true
 	end)
+	-- Panel, title and main skill button
+	self.controls.groupSection = new("SectionControl"):SectionControl({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { -14, 0, 780, function()
+		local lastSlot = self.gemSlots[#self.displayGroup.gemList + 1]
+		if self.displayGroup.explodeSources or not lastSlot then
+			return 240
+		end
+		return select(2, lastSlot.delete:GetPos()) - select(2, self.anchorGroupDetail:GetPos()) + 36
+	end }, "")
+	self.controls.groupTitle = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 0, 12, 0, 24 }, function()
+		local title = self.displayGroup.gemList[1] and self.displayGroup.displayLabel or ""
+		return "^7" .. (title:match("%S") and title or "New skill")
+	end)
+	self.controls.groupTitle.font = "FONTIN SC"
+	local function isMainGroup()
+		return self.socketGroupList[self.build.mainSocketGroup] == self.displayGroup
+	end
+	self.controls.groupMakeMain = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self.controls.groupSection, "TOPRIGHT" }, { -14, 12, 180, 24 }, function()
+		return isMainGroup() and "This is the main skill" or "Make this the main skill"
+	end, function()
+		for index, socketGroup in ipairs(self.socketGroupList) do
+			if socketGroup == self.displayGroup and not isMainGroup() then
+				self.build.mainSocketGroup = index
+				self:AddUndoState()
+				self.build.buildFlag = true
+				break
+			end
+		end
+	end)
+	self.controls.groupMakeMain.textHeight = 16
+	self.controls.groupMakeMain.locked = isMainGroup
+	self.controls.groupMakeMain.tooltipText = "The main skill is the one whose damage is shown in the side bar."
+	-- Shown instead of the panel while there is nothing to edit
+	self.controls.emptySection = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.groupList, "TOPRIGHT" }, { 20, 0, 480, 116 }, "")
+	self.controls.emptyText = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.emptySection, "TOPLEFT" }, { 14, 14, 0, 16 }, function()
+		return self.socketGroupList[1] and "^7Pick a skill from the list to see and change its gems."
+			or "^7Add your first skill, then choose its skill gem and supports.\nTo bring in a character you already play, use Import / Export."
+	end)
+	self.controls.emptyNew = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.emptySection, "TOPLEFT" }, { 14, 70, 110, 26 }, "New skill", function()
+		return self.controls.groupList.controls.new.onClick()
+	end)
+	self.controls.emptyNew.style = "PRIMARY"
+	for _, name in ipairs({ "emptySection", "emptyText", "emptyNew" }) do
+		self.controls[name].shown = function()
+			return self.displayGroup == nil
+		end
+	end
 	local function updateWeaponSet(set, state)
 		if not state then
 			local otherSetEnabled = false
@@ -169,10 +216,21 @@ function SkillsTabClass:SkillsTab(build)
 		self:AddUndoState()
 		self.build.buildFlag = true
 	end
-	local prevSetControl = self.anchorGroupDetail
+	self.controls.groupEnabled = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 62, 48, 20 }, "Enabled:", function(state)
+		self.displayGroup.enabled = state
+		self:AddUndoState()
+		self.build.buildFlag = true
+	end)
+	self.controls.includeInFullDPS = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.groupEnabled, "RIGHT" }, { 150, 0, 20 }, "Include in Full DPS:", function(state)
+		self.displayGroup.includeInFullDPS = state
+		self:AddUndoState()
+		self.build.buildFlag = true
+	end)
+	self.controls.includeInFullDPS.tooltipText = "Full DPS adds up the damage of every skill that has this ticked."
+	local prevSetControl = self.controls.includeInFullDPS
 	for set = 1, 3 do
-		local anchor = set == 1 and { "TOPLEFT", prevSetControl, "TOPLEFT" } or { "LEFT", prevSetControl, "RIGHT" }
-		local control = new("CheckBoxControl"):CheckBoxControl(anchor, set == 1 and { 42, 30, 20 } or { 50, 0, 20 }, "Set " .. set .. ":", function(state)
+		local anchor = { "LEFT", prevSetControl, "RIGHT" }
+		local control = new("CheckBoxControl"):CheckBoxControl(anchor, { set == 1 and 120 or 32, 0, 20 }, "Set " .. set .. ":", function(state)
 			updateWeaponSet(set, state)
 		end)
 		self.controls["set" .. set .. "Enabled"] = control
@@ -186,7 +244,7 @@ function SkillsTabClass:SkillsTab(build)
 					valid = self:IsSocketGroupWeaponSetValid(self.displayGroup, set)
 				end
 			end
-			return (valid and "" or colorCodes.NEGATIVE) .. "Set " .. set .. ":"
+			return (valid and "" or colorCodes.NEGATIVE) .. (set == 1 and "Weapon set " or "") .. set .. ":"
 		end
 		control.enabled = function()
 			return self.displayGroup and not self:IsSocketGroupWeaponSetLocked(self.displayGroup) and not self.displayGroup.forcedBoth and self:IsSocketGroupWeaponSetValid(self.displayGroup, set)
@@ -209,14 +267,6 @@ function SkillsTabClass:SkillsTab(build)
 	self.controls.set3Enabled.shown = function()
 		return self.build.itemsTab:GetWeaponSetCount() == 3
 	end
-	local function groupEnabledX()
-		return self.controls.set3Enabled:IsShown() and 140 or 70
-	end
-	self.controls.groupEnabled = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.set2Enabled, "RIGHT" }, { groupEnabledX, 0, 20 }, "Enabled:", function(state)
-		self.displayGroup.enabled = state
-		self:AddUndoState()
-		self.build.buildFlag = true
-	end)
 	self.controls.groupEnabled.tooltipFunc = function(tooltip)
 		if tooltip:CheckForUpdate(self.build.outputRevision, self.displayGroup) then
 			if self.displayGroup then
@@ -230,12 +280,9 @@ function SkillsTabClass:SkillsTab(build)
 			end
 		end
 	end
-	self.controls.includeInFullDPS = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.groupEnabled, "RIGHT" }, { 145, 0, 20 }, "Include in Full DPS:", function(state)
-		self.displayGroup.includeInFullDPS = state
-		self:AddUndoState()
-		self.build.buildFlag = true
-	end)
-	self.controls.groupCountLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.includeInFullDPS, "RIGHT" }, { 16, 0, 0, 16 }, "Count:")
+	self.controls.groupCountLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.set2Enabled, "RIGHT" }, { function()
+		return self.controls.set3Enabled:IsShown() and 72 or 20
+	end, 0, 0, 16 }, "Count:")
 	self.controls.groupCountLabel.shown = function()
 		return self.displayGroup.source ~= nil
 	end
@@ -247,7 +294,7 @@ function SkillsTabClass:SkillsTab(build)
 	self.controls.groupCount.shown = function()
 		return self.displayGroup.source ~= nil
 	end
-	self.controls.sourceNote = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.groupLabel, "TOPLEFT" }, { 0, 58, 0, 16 })
+	self.controls.sourceNote = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.groupLabel, "TOPLEFT" }, { 0, 36, 0, 16 })
 	self.controls.sourceNote.shown = function()
 		return self.displayGroup.explodeSources ~= nil
 	end
@@ -274,10 +321,15 @@ which comes from the following sources:]]
 	self:SetActiveSkillSet(1)
 
 	-- Skill gem slots
-	self.anchorGemSlots = new("Control"):Control({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 0, 28 + 28 + 16, 0, 0 })
-	self.gemSlots = { }
+	self.anchorGemSlots = new("Control"):Control({ "TOPLEFT", self.anchorGroupDetail, "TOPLEFT" }, { 0, 134, 0, 0 })
 	self:CreateGemSlot(1)
-	self.controls.gemNameHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.gemSlots[1].nameSpec, "TOPLEFT" }, { 0, -2, 0, 16 }, "^7Gem name:")
+	self.controls.gemNameHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.gemSlots[1].nameSpec, "TOPLEFT" }, { 0, -2, 0, 16 }, "^7Skill gem:")
+	self.controls.supportsHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.gemSlots[1].delete, "BOTTOMLEFT" }, { 0, function()
+		return (self.gemSlots[1].enableGlobal1:IsShown() or self.gemSlots[1].enableGlobal2:IsShown()) and 30 or 8
+	end, 0, 16 }, "^7Supports:")
+	self.controls.supportsHeader.shown = function()
+		return self.displayGroup.gemList[1] ~= nil and not self.displayGroup.explodeSources
+	end
 	self.controls.gemLevelHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.gemSlots[1].level, "TOPLEFT" }, { 0, -2, 0, 16 }, "^7Level:")
 	self.controls.gemQualityHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.gemSlots[1].quality, "TOPLEFT" }, { 0, -2, 0, 16 }, "^7Quality:")
 	self.controls.gemCorruptHeader = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.gemSlots[1].corruptLevel, "TOPLEFT" }, { 0, -2, 0, 16 }, "^7Corrupt:")
@@ -832,7 +884,8 @@ function SkillsTabClass:CreateGemSlot(index)
 	else
 		local prevSlot = self.gemSlots[index-1]
 		slot.delete:SetAnchor("TOPLEFT", prevSlot.delete, "BOTTOMLEFT", 0, function()
-			return (prevSlot.enableGlobal1:IsShown() or prevSlot.enableGlobal2:IsShown()) and 24 or 2
+			-- The second slot leaves room for the heading above the supports
+			return ((prevSlot.enableGlobal1:IsShown() or prevSlot.enableGlobal2:IsShown()) and 24 or 2) + (index == 2 and 26 or 0)
 		end)
 	end
 	slot.delete.shown = function()
@@ -914,6 +967,7 @@ function SkillsTabClass:CreateGemSlot(index)
 			slot.unbuiltGemChange = true
 		end
 	end, true)
+	slot.nameSpec.placeholder = index == 1 and "Choose a skill gem" or "Add a support gem"
 	slot.nameSpec.enabled = function()
 		return not isGeneratedSourceGem(self.displayGroup, index)
 	end
@@ -1196,9 +1250,11 @@ function SkillsTabClass:CreateGemSlot(index)
 	self.controls["gemSlot"..index.."CorruptLevel"] = slot.corruptLevel
 
 	-- Parser/calculator error message
-	slot.errMsg = new("LabelControl"):LabelControl({ "LEFT", slot.count, "RIGHT" }, { 2, 2, 0, 16 }, function()
+	slot.errMsg = new("LabelControl"):LabelControl({ "LEFT", slot.enabled, "RIGHT" }, { function()
+		return slot.count:IsShown() and 100 or 14
+	end, 0, 0, 16 }, function()
 		local gemInstance = self.displayGroup and self.displayGroup.gemList[index]
-		return "^1"..(gemInstance and gemInstance.errMsg or "")
+		return colorCodes.NEGATIVE..(gemInstance and gemInstance.errMsg or "")
 	end)
 	self.controls["gemSlot"..index.."ErrMsg"] = slot.errMsg
 
@@ -1890,7 +1946,15 @@ function SkillsTabClass:SetActiveSkillSet(skillSetId, deferSync)
 	self.build.buildFlag = true
 
 	-- set the loadout option to the dummy option since it is now dirty
-	self:SetDisplayGroup(self.socketGroupList[1])
+	-- Open on the main skill, as that is the one most likely to be edited
+	local mainIndex = self.build.mainSocketGroup or 1
+	local socketGroup = self.socketGroupList[mainIndex]
+	if not socketGroup then
+		mainIndex, socketGroup = 1, self.socketGroupList[1]
+	end
+	self:SetDisplayGroup(socketGroup)
+	self.controls.groupList.selIndex = socketGroup and mainIndex
+	self.controls.groupList.selValue = socketGroup
 	if not deferSync then
 		self.build:SyncLoadouts()
 	end

@@ -180,12 +180,46 @@ function ConfigTabClass:ConfigTab(build)
 	self.controls.search = new("EditControl"):EditControl({ "TOPLEFT", self.controls.sectionAnchor, "TOPLEFT" }, { 8, 15, 360, 20 }, "", "Search", "%c", 100, function()
 		self:UpdateControls()
 	end, nil, nil, true)
-	self.controls.toggleConfigs = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.search, "RIGHT" }, { 10, 0, 200, 20 }, function()
-		-- dynamic text
-		return self.toggleConfigs and "Hide Ineligible Configurations" or "Show All Configurations"
-	end, function()
-		self.toggleConfigs = not self.toggleConfigs
+	-- Which options to list
+	self.showChangedOnly = false
+	local function isChanged(varData)
+		local cur = varData.var and self.configSets[self.activeConfigSetId].input[varData.var]
+		return cur ~= nil and cur ~= self:GetDefaultState(varData.var, type(cur))
+	end
+	self.controls.showLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.search, "RIGHT" }, { 14, 0, 0, 16 }, "^7Show:")
+	self.controls.showRelevant = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showLabel, "RIGHT" }, { 6, 0, 110, 20 }, "For this build", function()
+		self.toggleConfigs = false
+		self.showChangedOnly = false
 	end)
+	self.controls.showRelevant.locked = function()
+		return not self.toggleConfigs and not self.showChangedOnly
+	end
+	self.controls.showRelevant.tooltipText = "Options that make a difference to your skills, items and passives"
+	self.controls.showChanged = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showRelevant, "RIGHT" }, { 4, 0, 110, 20 }, function()
+		local count = 0
+		for _, varData in ipairs(varList) do
+			if isChanged(varData) then
+				count = count + 1
+			end
+		end
+		return "Changed (" .. count .. ")"
+	end, function()
+		self.toggleConfigs = false
+		self.showChangedOnly = true
+	end)
+	self.controls.showChanged.locked = function()
+		return self.showChangedOnly
+	end
+	self.controls.showChanged.tooltipText = "Options you have set to something other than the default.\nThey are outlined in gold."
+	self.controls.toggleConfigs = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showChanged, "RIGHT" }, { 4, 0, 90, 20 }, "Everything", function()
+		self.toggleConfigs = true
+		self.showChangedOnly = false
+	end)
+	self.controls.toggleConfigs.locked = function()
+		return self.toggleConfigs
+	end
+	self.controls.toggleConfigs.tooltipText = "Every option, including ones that make no difference to this build"
+	self.controls.hint = new("LabelControl"):LabelControl({ "LEFT", self.controls.setManage, "RIGHT" }, { 18, 0, 0, 14 }, Theme.mutedCode .. "Point at an option to see what it would change.")
 
 	local function isCollapsed(section)
 		return self:IsSectionCollapsed(section)
@@ -760,7 +794,7 @@ function ConfigTabClass:ConfigTab(build)
 						if not shown then
 							return 	0.753, 0.502, 0.502
 						end
-						return 	0.451, 0.576, 0.702
+						return unpack(Theme.colors.gilt)
 					end
 					return 0.5, 0.5, 0.5
 				end
@@ -867,7 +901,7 @@ function ConfigTabClass:ConfigTab(build)
 			local ownSection = lastSection
 			local eligibleShown = control.shown
 			control.shown = function()
-				if isCollapsed(ownSection) then
+				if isCollapsed(ownSection) or self.showChangedOnly and not isChanged(varData) then
 					return false
 				end
 				return type(eligibleShown) == "boolean" and eligibleShown or eligibleShown()

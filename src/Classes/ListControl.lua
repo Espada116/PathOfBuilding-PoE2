@@ -254,7 +254,7 @@ function ListClass:Draw(viewPort, noTooltip)
 			end
 			-- TODO: handle icon size properly, for now assume they are 16x16
 			if icon then
-				DrawImage(icon, colOffset + 2, lineY, 16, 16)
+				DrawImage(icon, colOffset + 2, lineY + m_floor((rowHeight - 16) / 2), 16, 16)
 			end
 			DrawString(colOffset + textX, lineY + textOffsetY, "LEFT", textHeight, colFont, text)
 		end

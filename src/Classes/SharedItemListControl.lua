@@ -15,10 +15,11 @@ local SharedItemListClass = newClass("SharedItemListControl", "ListControl")
 ---@param itemsTab ItemsTab
 ---@param forceTooltip boolean?
 function SharedItemListClass:SharedItemListControl(anchor, rect, itemsTab, forceTooltip)
-	self:ListControl(anchor, rect, 16, "VERTICAL", true, main.sharedItemList, forceTooltip)
+	self:ListControl(anchor, rect, 20, "VERTICAL", true, main.sharedItemList, forceTooltip)
 	self.itemsTab = itemsTab
-	self.label = "^7Shared items:"
+	self.label = "^7Shared between all builds:"
 	self.defaultText = "^x7F7F7FThis is a list of items that will be shared between all of\nyour builds.\nYou can add items to this list by dragging them from\none of the other lists."
+	self.rowPadding = 2
 	self.dragTargetList = { }
 	self.controls.delete = new("ButtonControl"):ButtonControl({ "BOTTOMRIGHT", self, "TOPRIGHT" }, { 0, -2, 60, 18 }, "Delete", function()
 		self:OnSelDelete(self.selIndex, self.selValue)

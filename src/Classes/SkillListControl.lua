@@ -35,16 +35,24 @@ local SkillListClass = newClass("SkillListControl", "ListControl")
 ---@param rect Rect?
 ---@param skillsTab SkillsTab
 function SkillListClass:SkillListControl(anchor, rect, skillsTab)
-	self:ListControl(anchor, rect, 16, "VERTICAL", true, skillsTab.socketGroupList)
+	self:ListControl(anchor, rect, 28, "VERTICAL", true, skillsTab.socketGroupList)
+	self.rowPadding = 6
+	self.showRowSeparators = true
+	self.defaultText = "Skills you add will be listed here."
+	self.colList = {
+		{ width = 176 },
+		{ width = 74 },
+		{ },
+	}
 	self.skillsTab = skillsTab
-	self.label = "^7Socket Groups:"
+	self.label = "^7Your skills:"
 	self.controls.delete = new("ButtonControl"):ButtonControl({ "BOTTOMRIGHT", self, "TOPRIGHT" }, { 0, -2, 60, 18 }, "Delete", function()
 		self:OnSelDelete(self.selIndex, self.selValue)
 	end)
 	self.controls.delete.enabled = function()
 		return self.selValue ~= nil and self.selValue.source == nil
 	end
-	self.controls.deleteAll = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.delete, "LEFT" }, { -4, 0, 70, 18 }, "Delete All", function()
+	self.controls.deleteAll = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.delete, "LEFT" }, { -4, 0, 70, 18 }, "Delete all", function()
 		main:OpenConfirmPopup("Delete All", "Are you sure you want to delete all socket groups in this build?", "Delete", function()
 			wipeTable(self.list)
 			skillsTab:SetDisplayGroup()
@@ -57,7 +65,7 @@ function SkillListClass:SkillListControl(anchor, rect, skillsTab)
 	self.controls.deleteAll.enabled = function()
 		return #self.list > 0
 	end
-	self.controls.new = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.deleteAll, "LEFT" }, { -4, 0, 60, 18 }, "New", function()
+	self.controls.new = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.deleteAll, "LEFT" }, { -4, 0, 76, 18 }, "New skill", function()
 		local newGroup = {
 			label = "",
 			enabled = true,
@@ -71,6 +79,7 @@ function SkillListClass:SkillListControl(anchor, rect, skillsTab)
 		skillsTab.build.buildFlag = true
 		return skillsTab.gemSlots[1].nameSpec
 	end)
+	self.controls.new.style = "PRIMARY"
 	for k, x in pairs(slot_map) do
 		x.icon:Load(x.path)
 	end
@@ -79,21 +88,34 @@ end
 
 function SkillListClass:GetRowValue(column, index, socketGroup)
 	if column == 1 then
-		local label = socketGroup.displayLabel or "?"
+		local label = socketGroup.gemList[1] and (socketGroup.displayLabel or "?") or "New skill"
 		local currentMainSkill = self.skillsTab.build.mainSocketGroup == index
 		local disabled = not socketGroup.enabled
 		if disabled then
-			local colour = currentMainSkill and "" or "^x7F7F7F"
-			label = colour .. label .. " (Disabled)"
-		end
-		if currentMainSkill then
-			local activeLabel = disabled and " (Forced Active)" or " (Active)"
-			label = label .. colorCodes.RELIC .. activeLabel
-		end
-		if socketGroup.includeInFullDPS then
-			label = label .. colorCodes.CUSTOM .. " (FullDPS)"
+			label = (currentMainSkill and "" or Theme.mutedCode) .. label
 		end
 		return label
+	elseif column == 2 then
+		local supports = 0
+		for _, gemInstance in ipairs(socketGroup.gemList) do
+			local grantedEffect = gemInstance.grantedEffect or gemInstance.gemData and gemInstance.gemData.grantedEffect
+			if grantedEffect and grantedEffect.support then
+				supports = supports + 1
+			end
+		end
+		return supports > 0 and Theme.mutedCode .. supports .. (supports == 1 and " support" or " supports") or ""
+	else
+		local status = { }
+		if self.skillsTab.build.mainSocketGroup == index then
+			t_insert(status, Theme.giltCode .. "Main")
+		end
+		if not socketGroup.enabled then
+			t_insert(status, Theme.mutedCode .. "Off")
+		end
+		if socketGroup.includeInFullDPS then
+			t_insert(status, colorCodes.CUSTOM .. "Full DPS")
+		end
+		return table.concat(status, Theme.mutedCode .. ", ")
 	end
 end
 
