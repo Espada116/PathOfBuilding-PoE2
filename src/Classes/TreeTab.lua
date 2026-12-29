@@ -32,6 +32,10 @@ local function findToastIndex(pattern)
 	return nil
 end
 
+-- Space for the label to the left of the "Highlight best passives" box
+local heatMapLabelWidth = 172
+local viewButtons = { "viewAllocated", "viewWhole", "viewZoomIn", "viewZoomOut" }
+
 ---@class TreeTab: ControlHost
 local TreeTabClass = newClass("TreeTab", "ControlHost")
 
@@ -118,6 +122,38 @@ function TreeTabClass:TreeTab(build)
 		end
 	end
 
+	-- Buttons for getting around the tree, which sit in its top right corner
+	self.anchorView = new("Control"):Control(nil, { 0, 0, 0, 0 })
+	self.controls.viewAllocated = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self.anchorView, "TOPLEFT" }, { 0, 0, 100, 24 }, "My passives", function()
+		self.viewAction = function(viewPort)
+			self.viewer:ShowAllocated(viewPort, self.build)
+		end
+	end)
+	self.controls.viewAllocated.enabled = function()
+		return self.build.spec:CountAllocNodes() > 0
+	end
+	self.controls.viewAllocated.tooltipText = "^7Zoom to the passives you've taken."
+	self.controls.viewWhole = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.viewAllocated, "LEFT" }, { -4, 0, 90, 24 }, "Whole tree", function()
+		self.viewAction = function()
+			self.viewer:ShowWholeTree()
+		end
+	end)
+	self.controls.viewZoomIn = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.viewWhole, "LEFT" }, { -4, 0, 24, 24 }, "+", function()
+		self.viewAction = function(viewPort)
+			self.viewer:Zoom(2, viewPort, true)
+		end
+	end)
+	self.controls.viewZoomIn.tooltipText = "^7Zoom in. You can also scroll, or press Page Up."
+	self.controls.viewZoomOut = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.viewZoomIn, "LEFT" }, { -4, 0, 24, 24 }, "-", function()
+		self.viewAction = function(viewPort)
+			self.viewer:Zoom(-2, viewPort, true)
+		end
+	end)
+	self.controls.viewZoomOut.tooltipText = "^7Zoom out. You can also scroll, or press Page Down."
+	for _, name in ipairs(viewButtons) do
+		self.controls[name].textHeight = 16
+	end
+
 	-- Compare checkbox
 	self.controls.compareCheck = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.specSelect, "RIGHT" }, { 74, 0, 20 }, "Compare:", function(state)
 		self.isComparing = state
@@ -142,10 +178,10 @@ function TreeTabClass:TreeTab(build)
 	self.controls.compareSelect.maxDroppedWidth = 1000
 	self.controls.compareSelect.enableDroppedWidth = true
 	self.controls.compareSelect.enableChangeBoxWidth = true
-	self.controls.reset = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.compareCheck, "RIGHT" }, { 8, 0, 100, 20 }, "Reset Tree", function()
+	self.controls.reset = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.compareCheck, "RIGHT" }, { 8, 0, 100, 20 }, "Reset tree", function()
 		local controls = { }
 		local buttonY = 65
-		controls.warningLabel = new("LabelControl"):LabelControl(nil, { 0, 30, 0, 16 }, "^7Warning: resetting your passive tree cannot be undone.\n")
+		controls.warningLabel = new("LabelControl"):LabelControl(nil, { 0, 30, 0, 16 }, "^7This takes back every passive in this tree. Ctrl+Z undoes it.")
 		controls.reset = new("ButtonControl"):ButtonControl(nil, { -65, buttonY, 100, 20 }, "Reset", function()
 			wipeTable(self.build.spec.hashOverrides) -- reset attribute nodes to "Attribute"
 			self.build.spec:ResetNodes()
@@ -157,7 +193,7 @@ function TreeTabClass:TreeTab(build)
 		controls.cancel = new("ButtonControl"):ButtonControl(nil, { 65, buttonY, 100, 20 }, "Cancel", function()
 			main:ClosePopup()
 		end)
-		main:OpenPopup(470, 100, "Reset Tree", controls, nil, "edit", "cancel")
+		main:OpenPopup(470, 100, "Reset tree", controls, nil, "edit", "cancel")
 	end)
 
 	-- Tree Version Dropdown
@@ -181,11 +217,29 @@ function TreeTabClass:TreeTab(build)
 	self.controls.versionSelect.selIndex = #self.treeVersions
 
 	-- Tree Search Textbox
-	self.controls.treeSearch = new("EditControl"):EditControl({ "LEFT", self.controls.versionSelect, "RIGHT" }, { 8, 0, main.portraitMode and 200 or 300, 20 }, "", "Search", "%c", 100, function(buf)
+	self.controls.treeSearch = new("EditControl"):EditControl({ "LEFT", self.controls.versionSelect, "RIGHT" }, { 8, 0, main.portraitMode and 200 or 300, 20 }, "", nil, "%c", 100, function(buf)
 		self.viewer.searchStr = buf
+		self.viewer.searchCurrentNode = nil
 		self.searchFlag = buf ~= self.viewer.searchStrSaved
 	end, nil, nil, true)
-	self.controls.treeSearch.tooltipText = "Uses Lua pattern matching for complex searches.\nPrefix your search with \"oil:\" to search by anoint recipe.\nTo search for multiple terms: (increased.fire.damage|increased.area.of.effect|etc)"
+	self.controls.treeSearch:SetPlaceholder("Search passives (Ctrl+F)")
+	self.controls.treeSearch.tooltipText = "^7Finds passives by name or by what they do, and circles them on the tree.\nPress Enter to go to the next match, or Shift+Enter for the previous one.\n\n"
+		..Theme.mutedCode.."Either of two things:  (fire damage|area of effect)\n"
+		..Theme.mutedCode.."An exact phrase:  \"maximum life\"\n"
+		..Theme.mutedCode.."An anoint recipe:  oil: followed by the oils\n"
+		..Theme.mutedCode.."Lua patterns work too."
+	self.controls.treeSearch.enterFunc = function()
+		self:GoToSearchMatch(IsKeyDown("SHIFT") and -1 or 1)
+		-- Pressing Enter lets go of the box, so take it back to allow stepping through the matches
+		self.refocusSearch = true
+	end
+	self.controls.treeSearchNext = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.treeSearch, "RIGHT" }, { 4, 0, 50, 20 }, "Next", function()
+		self:GoToSearchMatch(1)
+	end)
+	self.controls.treeSearchNext.enabled = function()
+		return #self.viewer.searchMatches > 0
+	end
+	self.controls.treeSearchNext.tooltipText = "^7Go to the next passive that matches your search."
 
 	self.tradeLeaguesList = { }
 	-- Find Timeless Jewel Button
@@ -195,7 +249,7 @@ function TreeTabClass:TreeTab(build)
 	--end)
 
 	-- Show Node Power Checkbox
-	self.controls.treeHeatMap = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.treeSearch, "RIGHT" }, { 130, 0, 20 }, "Show Node Power:", function(state)
+	self.controls.treeHeatMap = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.treeSearchNext, "RIGHT" }, { heatMapLabelWidth, 0, 20 }, "Highlight best passives:", function(state)
 		self.viewer.showHeatMap = state
 		self.controls.treeHeatMapStatSelect.shown = state
 
@@ -205,17 +259,22 @@ function TreeTabClass:TreeTab(build)
 	end)
 
 	-- Control for setting max node depth to limit calculation time of the heat map
-	self.controls.nodePowerMaxDepthSelect = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.treeHeatMap, "RIGHT" }, { 8, 0, 55, 20 }, { "All", 5, 10, 15, "Custom" }, function(index, value)
+	self.controls.nodePowerMaxDepthSelect = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.treeHeatMap, "RIGHT" }, { 8, 0, 130, 20 }, {
+		{ label = "Any distance", depth = "All" },
+		{ label = "Within 5 points", depth = 5 },
+		{ label = "Within 10 points", depth = 10 },
+		{ label = "Within 15 points", depth = 15 },
+		{ label = "Within...", depth = "Custom" },
+	}, function(index, selected)
+		local value = selected.depth
 		-- Show custom value control and resize/move elements
 		self.isCustomMaxDepth = value == "Custom"
 		if self.isCustomMaxDepth then
-			self.controls.nodePowerMaxDepthSelect.width = 70
 			self.controls.nodePowerMaxDepthCustom.shown = true
 			self.controls.treeHeatMapStatSelect:SetAnchor("LEFT", self.controls.nodePowerMaxDepthCustom, "RIGHT", nil, nil, nil)
 			return
 		end
 
-		self.controls.nodePowerMaxDepthSelect.width = 55
 		self.controls.nodePowerMaxDepthCustom.shown = false
 		self.controls.treeHeatMapStatSelect:SetAnchor("LEFT", self.controls.nodePowerMaxDepthSelect, "RIGHT", nil, nil, nil)
 
@@ -235,8 +294,8 @@ function TreeTabClass:TreeTab(build)
 			end
 		end
 	end)
-	self.controls.nodePowerMaxDepthSelect:SelByValue(5)
-	self.controls.nodePowerMaxDepthSelect.tooltipText = "Limit of Node distance to search (lower = faster)"
+	self.controls.nodePowerMaxDepthSelect:SelByValue(5, "depth")
+	self.controls.nodePowerMaxDepthSelect.tooltipText = "^7How far from your allocated passives to look. Closer is faster."
 
 	-- Control for setting max node depth by custom value
 	self.controls.nodePowerMaxDepthCustom = new("EditControl"):EditControl({ "LEFT", self.controls.nodePowerMaxDepthSelect, "RIGHT" }, { 8, 0, 70, 20 }, "0", nil, "%D", nil, function(value)
@@ -255,7 +314,7 @@ function TreeTabClass:TreeTab(build)
 	end)
 	self.controls.treeHeatMap.tooltipText = function()
 		local offCol, defCol = main.nodePowerTheme:match("(%a+)/(%a+)")
-		return "When enabled, an estimate of the offensive and defensive strength of\neach unallocated passive is calculated and displayed visually.\nOffensive power shows as "..offCol:lower()..", defensive power as "..defCol:lower().."."
+		return "^7Tints each passive you haven't taken by how much it would help this build.\nThe stronger the colour, the bigger the gain: "..offCol:lower().." for offence, "..defCol:lower().." for defence.\nPick a single stat to look for next to this box."
 	end
 
 	self.powerStatList = { }
@@ -267,7 +326,7 @@ function TreeTabClass:TreeTab(build)
 
 	-- Show/Hide Power Report Button
 	self.controls.powerReport = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.treeHeatMapStatSelect, "RIGHT" }, { 8, 0, 150, 20 },
-		function() return self.controls.powerReportList.shown and "Hide Power Report" or "Show Power Report" end, function()
+		function() return self.controls.powerReportList.shown and "Hide ranked list" or "Show ranked list" end, function()
 		self.controls.powerReportList.shown = not self.controls.powerReportList.shown
 	end)
 
@@ -290,12 +349,12 @@ function TreeTabClass:TreeTab(build)
 			return
 		end
 
-		local message = pathPower and "Building Report Paths" or "Building Power Report"
+		local message = pathPower and "Ranking the best passives by path" or "Ranking the best passives"
 		message = percent and string.format("%s... (%d%%)", message, percent) or message .. "..."
 
 		self.controls.powerReportList.label = message
 		self.lastProgressToastUpdate = now
-		local toastIndex = findToastIndex("^Building .*Report")
+		local toastIndex = findToastIndex("^Ranking the best passives")
 		if toastIndex then
 			main.toastMessages[toastIndex] = message
 		else
@@ -308,7 +367,7 @@ function TreeTabClass:TreeTab(build)
 		local powerStat = self.build.calcsTab.powerStat or data.powerStatList[1]
 		local report = self:BuildPowerReportList(powerStat)
 		self.controls.powerReportList:SetReport(powerStat, report)
-		local toastIndex = findToastIndex("^Building .*Report")
+		local toastIndex = findToastIndex("^Ranking the best passives")
 		if self.powerBuilderToastActive and toastIndex then
 			-- Remove the toast from the queue instead of triggering hide animation
 			-- This prevents issues when the toast is not currently displayed (queued behind another toast)
@@ -379,6 +438,10 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 	self:ProcessControlsInput(inputEvents, viewPort)
+	if self.refocusSearch then
+		self.refocusSearch = nil
+		self:SelectControl(self.controls.treeSearch)
+	end
 
 	-- Determine positions if one line of controls doesn't fit in the screen width
 	local linesHeight = 24
@@ -391,10 +454,11 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 								+ (self.isComparing and (self.controls.compareSelect.width + self.controls.compareSelect.x) or 0)
 	
 	local widthSecondLineControls = self.controls.treeSearch.width + 8
+									+ self.controls.treeSearchNext.width + self.controls.treeSearchNext.x
 									--+ self.controls.findTimelessJewel.width + self.controls.findTimelessJewel.x
-									+ self.controls.treeHeatMap.width + 130
-									+ self.controls.nodePowerMaxDepthSelect.width + self.controls.nodePowerMaxDepthSelect.x
-									+ (self.isCustomMaxDepth and (self.controls.nodePowerMaxDepthCustom.width + self.controls.nodePowerMaxDepthCustom.x) or 0)
+									+ self.controls.treeHeatMap.width + heatMapLabelWidth
+									+ (self.viewer.showHeatMap and (self.controls.nodePowerMaxDepthSelect.width + self.controls.nodePowerMaxDepthSelect.x) or 0)
+									+ (self.viewer.showHeatMap and self.isCustomMaxDepth and (self.controls.nodePowerMaxDepthCustom.width + self.controls.nodePowerMaxDepthCustom.x) or 0)
 									+ (self.viewer.showHeatMap and (self.controls.treeHeatMapStatSelect.width + self.controls.treeHeatMapStatSelect.x 
 																	+ self.controls.powerReport.width + self.controls.powerReport.x) or 0)
 	
@@ -411,11 +475,11 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 	-- Check second line
 	-- Revert comments if we add back find Timeless Jewel function
 	if viewPort.width >= widthSecondLineControls + rightMargin then
-		self.controls.treeHeatMap:SetAnchor("LEFT", self.controls.treeSearch, "RIGHT", 130, 0)
+		self.controls.treeHeatMap:SetAnchor("LEFT", self.controls.treeSearchNext, "RIGHT", heatMapLabelWidth, 0)
 	else
 		linesHeight = linesHeight * 2
-		self.controls.treeHeatMap:SetAnchor("TOPLEFT", self.controls.treeSearch, "BOTTOMLEFT", 124, 4)
-		self.controls.powerReportList:SetAnchor("TOPLEFT", self.controls.treeHeatMap, "BOTTOMLEFT", -124, self.controls.treeHeatMap.height + 6)
+		self.controls.treeHeatMap:SetAnchor("TOPLEFT", self.controls.treeSearch, "BOTTOMLEFT", heatMapLabelWidth - 6, 4)
+		self.controls.powerReportList:SetAnchor("TOPLEFT", self.controls.treeHeatMap, "BOTTOMLEFT", 6 - heatMapLabelWidth, self.controls.treeHeatMap.height + 6)
 	end
 
 	-- determine positions for convert line of controls
@@ -435,12 +499,22 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 
 	local treeViewPort = { x = viewPort.x, y = viewPort.y, width = viewPort.width, height = viewPort.height - (self.showConvert and 64 + bottomDrawerHeight + linesHeight or 32 + bottomDrawerHeight + linesHeight)}
 	if self.jumpToNode then
-		self.viewer:Focus(self.jumpToNode, treeViewPort, self.build)
+		self.viewer:Focus(self.jumpToNode, treeViewPort, self.build, self.jumpKeepsSearch)
 		self.jumpToNode = nil
+		self.jumpKeepsSearch = nil
 	end
+	if self.viewAction then
+		self.viewAction(treeViewPort)
+		self.viewAction = nil
+	end
+	-- The buttons that sit on top of the tree shouldn't let the cursor through to it
+	self.anchorView.x = treeViewPort.x + treeViewPort.width - 8
+	self.anchorView.y = treeViewPort.y + 8
+	self.viewer.cursorBlocked = self:IsMouseOverViewButtons()
 	self.viewer.compareSpec = self.isComparing and self.specList[self.activeCompareSpec] or nil
 	self.build.calcsTab.pathPowerWanted = self.controls.powerReportList.shown
 	self.viewer:Draw(self.build, treeViewPort, inputEvents)
+	self.viewer.cursorBlocked = nil
 
 	local newSpecList = self:GetSpecList()
 	self.controls.compareSelect.selIndex = self.activeCompareSpec
@@ -455,6 +529,8 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 
 	self.controls.treeHeatMap.state = self.viewer.showHeatMap
 	self.controls.treeHeatMapStatSelect.shown = self.viewer.showHeatMap
+	self.controls.nodePowerMaxDepthSelect.shown = self.viewer.showHeatMap
+	self.controls.nodePowerMaxDepthCustom.shown = self.viewer.showHeatMap and self.isCustomMaxDepth
 	self.controls.treeHeatMapStatSelect.list = self.powerStatList
 	self.controls.treeHeatMapStatSelect.selIndex = 1
 	self.controls.treeHeatMapStatSelect:CheckDroppedWidth(true)
@@ -478,6 +554,61 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 	DrawImage(nil, viewPort.x, viewPort.y + viewPort.height - (32 + bottomDrawerHeight + linesHeight), viewPort.width, 4)
 
 	self:DrawControls(viewPort)
+	self:DrawSearchCount()
+	if self.build.spec:CountAllocNodes() == 0 then
+		local hint = "Click a passive to take it along with the path to it. Scroll to zoom, and drag to move around."
+		local hintWidth = DrawStringWidth(16, "VAR", hint) + 24
+		local hintX = math.floor(treeViewPort.x + (treeViewPort.width - hintWidth) / 2)
+		local hintY = treeViewPort.y + treeViewPort.height - 44
+		Theme:Box(hintX, hintY, hintWidth, 32, "panel", "line")
+		Theme:Set("text")
+		DrawString(hintX + 12, hintY + 8, "LEFT", 16, "VAR", hint)
+	end
+end
+
+function TreeTabClass:IsMouseOverViewButtons()
+	for _, name in ipairs(viewButtons) do
+		if self.controls[name]:IsMouseOver() then
+			return true
+		end
+	end
+	return false
+end
+
+--- Moves the view to another passive that matches the search
+---@param step number @1 for the next match, -1 for the previous one
+function TreeTabClass:GoToSearchMatch(step)
+	local matches = self.viewer.searchMatches
+	if #matches == 0 then
+		return
+	end
+	local current = isValueInArray(matches, self.viewer.searchCurrentNode) or (step > 0 and 0 or 1)
+	self.jumpToNode = matches[(current + step - 1) % #matches + 1]
+	self.viewer.searchCurrentNode = self.jumpToNode
+	self.jumpKeepsSearch = true
+end
+
+--- Draws how many passives match inside the right end of the search box
+function TreeTabClass:DrawSearchCount()
+	local search = self.controls.treeSearch
+	if not self.viewer.searchStr:match("%S") then
+		return
+	end
+	local matches = self.viewer.searchMatches
+	local text
+	if #matches == 0 then
+		text = Theme.badCode.."Nothing found"
+	else
+		local current = isValueInArray(matches, self.viewer.searchCurrentNode)
+		text = Theme.mutedCode..(current and s_format("%d of %d", current, #matches) or s_format("%d found", #matches))
+	end
+	local x, y = search:GetPos()
+	local width, height = search:GetSize()
+	local textWidth = DrawStringWidth(14, "VAR", text)
+	local right = x + width - height - 2
+	Theme:Set("bar")
+	DrawImage(nil, right - textWidth - 6, y + 2, textWidth + 8, height - 4)
+	DrawString(right - textWidth, y + 3, "LEFT", 14, "VAR", text)
 end
 
 function TreeTabClass:GetSpecList()

@@ -44,6 +44,8 @@ end
 ---@class PassiveTreeView
 local PassiveTreeViewClass = newClass("PassiveTreeView")
 
+local searchMatchRank = { Keystone = 1, Notable = 2 }
+
 function PassiveTreeViewClass:PassiveTreeView()
 	self.ring = NewImageHandle()
 	self.ring:Load("Assets/ring.png", "CLAMP")
@@ -71,6 +73,7 @@ function PassiveTreeViewClass:PassiveTreeView()
 	self.searchStrSaved = ""
 	self.searchStrCached = ""
 	self.searchStrResults = {}
+	self.searchMatches = {}
 	self.showStatDifferences = true
 	self.hoverNode = nil
 	self.connectorQueue = {}
@@ -237,6 +240,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 
 	local cursorX, cursorY = GetCursorPos()
 	local mOver = cursorX >= viewPort.x and cursorX < viewPort.x + viewPort.width and cursorY >= viewPort.y and cursorY < viewPort.y + viewPort.height
+		and not self.cursorBlocked
 
 	-- Process input events
 	local treeClick
@@ -973,9 +977,22 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 		end
 		self.searchParams = prepSearch(self.searchStr)
 
+		self.searchMatches = { }
 		for nodeId, node in pairs(spec.nodes) do
 			self.searchStrResults[nodeId] = #self.searchParams > 0 and self:DoesNodeMatchSearchParams(build, node)
+			if self.searchStrResults[nodeId] and node.x and node.group and not node.isProxy and not node.group.isProxy
+				and (not node.variantRequirement or spec:IsNodeVariantVisible(node)) then
+				t_insert(self.searchMatches, node)
+			end
 		end
+		-- Stepping through the matches visits the most significant passives first
+		table.sort(self.searchMatches, function(a, b)
+			local rankA, rankB = searchMatchRank[a.type] or 3, searchMatchRank[b.type] or 3
+			if rankA ~= rankB then
+				return rankA < rankB
+			end
+			return a.id < b.id
+		end)
 	end
 
 	if launch.devModeAlt and hoverNode then
@@ -1283,8 +1300,14 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			-- Node matches the search string, show the highlight circle
 			SetDrawLayer(nil, 30)
 			local rgbColor = rgbColor or {1, 0, 0}
-			SetDrawColor(rgbColor[1], rgbColor[2], rgbColor[3])
 			local size = 140 * scale / self.zoom ^ 0.2
+			if node == self.searchCurrentNode then
+				-- The match that was just jumped to stands out from the rest
+				Theme:Set("gilt")
+				size = size * 1.6
+			else
+				SetDrawColor(rgbColor[1], rgbColor[2], rgbColor[3])
+			end
 
 			if main.edgeSearchHighlight then
 				-- Snap node matches to the edge of the viewPort
@@ -1612,7 +1635,8 @@ function PassiveTreeViewClass:DrawQuadAndRotate(data, xTree, yTree, angleRad, tr
 end
 
 -- Zoom the tree in or out
-function PassiveTreeViewClass:Zoom(level, viewPort)
+---@param centred boolean? @Zoom around the middle of the viewport instead of the cursor
+function PassiveTreeViewClass:Zoom(level, viewPort, centred)
 	-- Calculate new zoom level and zoom factor
 	self.zoomLevel = m_max(0, m_min(20, self.zoomLevel + level))
 	local oldZoom = self.zoom
@@ -1621,15 +1645,16 @@ function PassiveTreeViewClass:Zoom(level, viewPort)
 	-- Adjust zoom center position so that the point on the tree that is currently under the mouse will remain under it
 	local factor = self.zoom / oldZoom
 	local cursorX, cursorY = GetCursorPos()
-	local relX = cursorX - viewPort.x - viewPort.width/2
-	local relY = cursorY - viewPort.y - viewPort.height/2
+	local relX = centred and 0 or cursorX - viewPort.x - viewPort.width/2
+	local relY = centred and 0 or cursorY - viewPort.y - viewPort.height/2
 	self.zoomX = relX + (self.zoomX - relX) * factor
 	self.zoomY = relY + (self.zoomY - relY) * factor
 end
 
 ---@param build Build
-function PassiveTreeViewClass:Focus(node, viewPort, build)
-	self.zoomLevel = 12
+---@param keepSearch boolean? @Leave the search alone instead of replacing it with the node's id
+function PassiveTreeViewClass:Focus(node, viewPort, build, keepSearch)
+	self.zoomLevel = keepSearch and m_max(self.zoomLevel, 10) or 12
 	self.zoom = 1.2 ^ self.zoomLevel
 
 	local tree = build.spec.tree
@@ -1637,7 +1662,39 @@ function PassiveTreeViewClass:Focus(node, viewPort, build)
 
 	self.zoomX = -node.x * scale
 	self.zoomY = -node.y * scale
-	self.searchStr = tostring(node.id)
+	if not keepSearch then
+		self.searchStr = tostring(node.id)
+	end
+end
+
+--- Shows the whole tree, including the ascendancies around it
+function PassiveTreeViewClass:ShowWholeTree()
+	self.zoomLevel = 2
+	self.zoom = 1.2 ^ self.zoomLevel
+	self.zoomX, self.zoomY = 0, 0
+end
+
+--- Zooms to fit the passives that are allocated on the main tree
+---@param build Build
+function PassiveTreeViewClass:ShowAllocated(viewPort, build)
+	local minX, minY, maxX, maxY
+	for _, node in pairs(build.spec.allocNodes) do
+		if node.x and not node.ascendancyName and node.type ~= "AscendClassStart" then
+			minX, maxX = m_min(minX or node.x, node.x), m_max(maxX or node.x, node.x)
+			minY, maxY = m_min(minY or node.y, node.y), m_max(maxY or node.y, node.y)
+		end
+	end
+	if not minX then
+		return self:ShowWholeTree()
+	end
+	local baseScale = m_min(viewPort.width, viewPort.height) / build.spec.tree.size
+	-- Leave some room around the edges, and don't zoom in absurdly far on a few passives
+	local margin = 1200
+	local fit = m_min(viewPort.width / (maxX - minX + margin), viewPort.height / (maxY - minY + margin)) / baseScale
+	self.zoomLevel = m_max(0, m_min(12, math.floor(math.log(fit) / math.log(1.2))))
+	self.zoom = 1.2 ^ self.zoomLevel
+	self.zoomX = -(minX + maxX) / 2 * baseScale * self.zoom
+	self.zoomY = -(minY + maxY) / 2 * baseScale * self.zoom
 end
 
 function PassiveTreeViewClass:DoesNodeMatchSearchParams(build, node)

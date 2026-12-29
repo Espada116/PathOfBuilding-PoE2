@@ -390,4 +390,62 @@ describe("TreeTab", function()
 			assert.are.equals(150, build.calcsTab:CalculatePowerStat(selection, outputWithNode, baseOutput))
 		end)
 	end)
+
+	it("steps through the passives that match a search and keeps the search", function()
+		local treeTab = build.treeTab
+		local viewer = treeTab.viewer
+		local viewport = { x = 0, y = 0, width = 1920, height = 1080 }
+		viewer.searchStr = '"maximum life"'
+		viewer:Draw(build, viewport, {})
+		local matches = viewer.searchMatches
+		assert.is_true(#matches > 2)
+
+		treeTab:GoToSearchMatch(1)
+		assert.are.equal(matches[1], treeTab.jumpToNode)
+		treeTab:GoToSearchMatch(1)
+		assert.are.equal(matches[2], treeTab.jumpToNode)
+		treeTab:GoToSearchMatch(-1)
+		treeTab:GoToSearchMatch(-1)
+		assert.are.equal(matches[#matches], treeTab.jumpToNode)
+
+		treeTab:Draw(viewport, {})
+		assert.is_nil(treeTab.jumpToNode)
+		assert.are.equal('"maximum life"', viewer.searchStr)
+
+		viewer.searchStr = "zzzzzz"
+		viewer:Draw(build, viewport, {})
+		assert.are.equal(0, #viewer.searchMatches)
+		treeTab:GoToSearchMatch(1)
+		assert.is_nil(treeTab.jumpToNode)
+	end)
+
+	it("fits the allocated passives in view", function()
+		local viewer = build.treeTab.viewer
+		local viewport = { x = 0, y = 0, width = 1920, height = 1080 }
+		viewer:ShowAllocated(viewport, build)
+		assert.is_true(viewer.zoomLevel >= 0 and viewer.zoomLevel <= 12)
+		viewer:Draw(build, viewport, {})
+	end)
+
+	it("can undo a tree reset", function()
+		local spec = build.spec
+		local node
+		for _, candidate in pairs(spec.nodes) do
+			if candidate.path and #candidate.path == 3 and not candidate.ascendancyName then
+				node = candidate
+				break
+			end
+		end
+		spec:AllocNode(node)
+		spec:AddUndoState()
+		local before = spec:CountAllocNodes()
+		assert.is_true(before > 0)
+
+		build.treeTab.controls.reset.onClick()
+		main.popups[1].controls.reset.onClick()
+		assert.are.equal(0, spec:CountAllocNodes())
+
+		spec:Undo()
+		assert.are.equal(before, spec:CountAllocNodes())
+	end)
 end)

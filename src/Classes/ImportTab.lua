@@ -17,6 +17,11 @@ local realmList = {
 	{ label = "PoE2", id = "PoE2", realmCode = "poe2", hostName = "https://www.pathofexile.com/", profileURL = "account/view-profile/" },
 }
 
+local sectionWidth = 620
+local sectionGap = 18
+local notSignedIn = Theme.mutedCode.."Not signed in"
+local signedIn = colorCodes.POSITIVE.."You're signed in."
+
 ---@class ImportTab: ControlHost, Control
 local ImportTabClass = newClass("ImportTab", "ControlHost", "Control")
 
@@ -30,14 +35,30 @@ function ImportTabClass:ImportTab(build)
 	end
 
 
-	self.charImportMode = "AUTHENTICATION"
-	self.charImportStatus = colorCodes.WARNING.."Not authenticated"
-	self.controls.sectionCharImport = new("SectionControl"):SectionControl({ "TOPLEFT", self, "TOPLEFT" }, { 10, 18, 650, 200 }, "Character Import")
-	self.controls.charImportStatusLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 6, 14, 200, 16 }, function()
-		return "^7Character import status: "..(type(self.charImportStatus) == "function" and self.charImportStatus() or self.charImportStatus)
-	end)
+	-- Getting a build in goes on the left and sending one out on the right, or all in one column if there isn't room
+	local function twoColumns()
+		return self.width >= 2 * (sectionWidth + sectionGap) + 2
+	end
 
-	self.controls.logoutApiButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.charImportStatusLabel, "TOPRIGHT" }, { 4, 0, 180, 16 }, "^7Logout from Path of Exile API", function()
+	self.charImportMode = "AUTHENTICATION"
+	self.charImportStatus = notSignedIn
+	self.controls.sectionCharImport = new("SectionControl"):SectionControl({ "TOPLEFT", self, "TOPLEFT" }, { 10, sectionGap, sectionWidth, 0 }, "Bring in your character")
+	self.controls.sectionCharImport.height = function()
+		if self.charImportMode == "AUTHENTICATION" then
+			return 100
+		elseif self.charImportMode == "SELECTCHAR" or self.charImportMode == "IMPORTING" then
+			return 184
+		end
+		return 80
+	end
+	local function getStatus()
+		return type(self.charImportStatus) == "function" and self.charImportStatus() or self.charImportStatus
+	end
+	self.controls.charImportStatusLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 10, 16, 200, 16 }, getStatus)
+	self.controls.charImportStatusLabel.shown = function()
+		return self.charImportMode ~= "AUTHENTICATION"
+	end
+	self.controls.logoutApiButton = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self.controls.sectionCharImport, "TOPRIGHT" }, { -10, 14, 80, 20 }, "Sign out", function()
 		main.lastToken = nil
 		main.api.authToken = nil
 		main.lastRefreshToken = nil
@@ -46,21 +67,23 @@ function ImportTabClass:ImportTab(build)
 		main.api.tokenExpiry = nil
 		main:SaveSettings()
 		self.charImportMode = "AUTHENTICATION"
-		self.charImportStatus = colorCodes.WARNING.."Not authenticated"
+		self.charImportStatus = notSignedIn
 	end)
 	self.controls.logoutApiButton.shown = function()
 		return (self.charImportMode == "SELECTCHAR" or self.charImportMode == "GETACCOUNTNAME") and main.api.authToken ~= nil
 	end
 
-	self.controls.characterImportAnchor = new("Control"):Control({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 6, 40, 200, 16 })
-	self.controls.sectionCharImport.height = function() return self.charImportMode == "AUTHENTICATION" and 60 or 200 end
-
 	-- Stage: Authenticate
-	self.controls.authenticateButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.characterImportAnchor, "TOPLEFT" }, { 0, 0, 200, 16 }, "^7Authorize with Path of Exile", function()
+	self.controls.authenticateIntro = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 10, 16, 0, 16 }, "Sign in to copy a character's passives, items and skills into this build.")
+	self.controls.authenticateIntro.shown = function()
+		return self.charImportMode == "AUTHENTICATION"
+	end
+	self.controls.authenticateNote = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.authenticateIntro, "BOTTOMLEFT" }, { 0, 4, 0, 14 }, Theme.mutedCode.."You sign in on the Path of Exile website, so this app never sees your password.")
+	self.controls.authenticateButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.authenticateNote, "BOTTOMLEFT" }, { 0, 12, 190, 28 }, "Sign in to Path of Exile", function()
 		main.api:FetchAuthToken(function(_, errCode)
 			if main.api.authToken then
 				self.charImportMode = "GETACCOUNTNAME"
-				self.charImportStatus = "Authenticated"
+				self.charImportStatus = signedIn
 
 				main.lastToken = main.api.authToken
 				main.lastRefreshToken = main.api.refreshToken
@@ -68,87 +91,107 @@ function ImportTabClass:ImportTab(build)
 				main:SaveSettings()
 				self:DownloadCharacterList()
 			elseif errCode and errCode ~= main.api.ERROR_NO_AUTH then
-				self.charImportStatus = colorCodes.NEGATIVE .. "Authentication failed: " .. errCode
+				self.charImportStatus = colorCodes.NEGATIVE .. "Couldn't sign in: " .. errCode
 			else
-				self.charImportStatus = colorCodes.WARNING.."Not authenticated"
+				self.charImportStatus = notSignedIn
 			end
 		end)
 		local clickTime = os.time()
-		self.charImportStatus = function() return "Logging in... (" .. m_max(0, (clickTime + 60) - os.time()) .. ") - URL copied to clipboard" end
+		self.charImportStatus = function()
+			return s_format("Finish signing in in your browser (%ds left).\nBrowser didn't open? Paste the copied link into it.", m_max(0, (clickTime + 60) - os.time()))
+		end
 	end)
-	self.controls.authenticateButton.shown = function()
-		return self.charImportMode == "AUTHENTICATION"
+	self.controls.authenticateButton.style = "PRIMARY"
+	self.controls.authenticateButton.textHeight = 16
+	self.controls.authenticateStatus = new("LabelControl"):LabelControl({ "LEFT", self.controls.authenticateButton, "RIGHT" }, { 12, 0, 0, function()
+		return getStatus():match("\n") and 14 or 16
+	end }, getStatus)
+	self.controls.authenticateStatus.y = function()
+		return getStatus():match("\n") and -7 or 0
 	end
 
 	-- Stage: fetch characters
-	self.controls.accountNameHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.characterImportAnchor, "TOPLEFT" }, { 0, 0, 200, 16 }, "^7To start importing a character, select your character's realm:")
-	self.controls.accountNameHeader.shown = function()
-		return self.charImportMode == "GETACCOUNTNAME"
-	end
-	self.controls.accountRealm = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.accountNameHeader, "BOTTOMLEFT" }, { 0, 4, 60, 20 }, realmList)
-	self.controls.accountRealm:SelByValue(main.lastRealm or "PC", "id")
-
-	self.controls.accountNameGo = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.accountNameHeader, "RIGHT" }, { 8, 0, 60, 20 }, "Start", function()
+	self.controls.accountNameGo = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 10, 42, 190, 28 }, "Show my characters", function()
 		self:DownloadCharacterList()
 	end)
+	self.controls.accountNameGo.style = "PRIMARY"
+	self.controls.accountNameGo.textHeight = 16
+	self.controls.accountNameGo.shown = function()
+		return self.charImportMode == "GETACCOUNTNAME"
+	end
+	self.controls.accountRealm = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.accountNameGo, "RIGHT" }, { 8, 0, 80, 20 }, realmList)
+	self.controls.accountRealm:SelByValue(main.lastRealm or "PC", "id")
+	self.controls.accountRealm.shown = function()
+		return #realmList > 1
+	end
 
 	-- Stage: select character and import data
-	self.controls.charSelectHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 6, 40, 200, 16 }, "^7Choose character to import data from:")
-	self.controls.charSelectHeader.shown = function()
+	self.controls.charSelectLeagueLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionCharImport, "TOPLEFT" }, { 10, 46, 0, 16 }, "League:")
+	self.controls.charSelectLeagueLabel.shown = function()
 		return self.charImportMode == "SELECTCHAR" or self.charImportMode == "IMPORTING"
 	end
-	self.controls.charSelectLeagueLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.charSelectHeader, "BOTTOMLEFT" }, { 0, 6, 0, 14 }, "^7League:")
-	self.controls.charSelectLeague = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.charSelectLeagueLabel, "RIGHT" }, { 4, 0, 150, 18 }, nil, function(index, value)
+	self.controls.charSelectLeague = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.charSelectLeagueLabel, "RIGHT" }, { 6, 0, 150, 20 }, nil, function(index, value)
 		self:BuildCharacterList(value.league)
 	end)
-	self.controls.charSelect = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.charSelectHeader, "BOTTOMLEFT" }, { 0, 24, 400, 18 })
+	self.controls.charSelectLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.charSelectLeague, "RIGHT" }, { 12, 0, 0, 16 }, "Character:")
+	self.controls.charSelect = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.charSelectLabel, "RIGHT" }, { 6, 0, 300, 20 })
 	self.controls.charSelect.enabled = function()
 		return self.charImportMode == "SELECTCHAR"
 	end
-	self.controls.charImportHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.charSelect, "BOTTOMLEFT" }, { 0, 16, 200, 16 }, "^7Import:")
-	self.controls.charImportTree = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.charImportHeader, "RIGHT" }, { 8, 0, 170, 20 }, "Passive Tree and Jewels", function()
-		if self.build.spec:CountAllocNodes() > 0 then
-			main:OpenConfirmPopup("Character Import", "Importing the passive tree will overwrite your current tree.", "Import", function()
-				self:DownloadPassiveTree()
-			end)
-		else
-			self:DownloadPassiveTree()
-		end
-	end)
-	self.controls.charImportTree.enabled = function()
-		return self.charImportMode == "SELECTCHAR"
+	local function importOption(name, x, y, label, tooltip, state)
+		local control = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.controls.charSelectLeagueLabel, "BOTTOMLEFT" }, { x, y, 18 }, label, nil, tooltip, state)
+		control.labelRight = true
+		self.controls[name] = control
 	end
-	self.controls.charImportTreeClearJewels = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportTree, "RIGHT" }, { 90, 0, 18 }, "Delete jewels:", nil, "Delete all existing jewels when importing.", true)
-	self.controls.charImportItems = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.charImportTree, "LEFT" }, { 0, 36, 110, 20 }, "Items and Skills", function()
+	importOption("charImportTreeClearJewels", 0, 16, "Replace jewels", "Remove the jewels already in this build when the passive tree is imported.", true)
+	importOption("charImportItemsClearItems", 200, 16, "Replace equipped items", "Remove the items this build has equipped when items are imported.", true)
+	importOption("charImportItemsClearSkills", 0, 42, "Replace skills", "Remove the skills already in this build when skills are imported.", true)
+	importOption("charImportItemsIgnoreWeaponSwap", 200, 42, "Leave out the second weapon set", "Don't import the items and skills in weapon swap.", false)
+	local function canImport()
+		return self.charImportMode == "SELECTCHAR" and self.controls.charSelect:GetSelValue() ~= nil
+	end
+	local function confirmTreeImport(onConfirm)
+		if self.build.spec:CountAllocNodes() > 0 then
+			main:OpenConfirmPopup("Import character", "The passive tree in this build will be replaced by the character's.", "Import", onConfirm)
+		else
+			onConfirm()
+		end
+	end
+	self.controls.charImportAll = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.charSelectLeagueLabel, "BOTTOMLEFT" }, { 0, 78, 190, 28 }, "Import everything", function()
+		confirmTreeImport(function()
+			self:DownloadEverything()
+		end)
+	end)
+	self.controls.charImportAll.style = "PRIMARY"
+	self.controls.charImportAll.textHeight = 16
+	self.controls.charImportAll.enabled = canImport
+	self.controls.charImportTree = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.charImportAll, "RIGHT" }, { 12, 0, 190, 28 }, "Only passives and jewels", function()
+		confirmTreeImport(function()
+			self:DownloadPassiveTree()
+		end)
+	end)
+	self.controls.charImportTree.textHeight = 16
+	self.controls.charImportTree.enabled = canImport
+	self.controls.charImportItems = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.charImportTree, "RIGHT" }, { 8, 0, 170, 28 }, "Only items and skills", function()
 		self:DownloadItems()
 	end)
-	self.controls.charImportItems.enabled = function()
-		return self.charImportMode == "SELECTCHAR"
-	end
-	self.controls.charImportItemsClearSkills = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 85, 0, 18 }, "Delete skills:", nil, "Delete all existing skills when importing.", true)
-	self.controls.charImportItemsClearItems = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 220, 0, 18 }, "Delete equipment:", nil, "Delete all equipped items when importing.", true)
-	self.controls.charImportItemsIgnoreWeaponSwap = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.charImportItems, "RIGHT" }, { 380, 0, 18 }, "Ignore weapon swap:", nil, "Ignore items and skills in weapon swap.", false)
+	self.controls.charImportItems.textHeight = 16
+	self.controls.charImportItems.enabled = canImport
 
 	-- Build import/export
-	self.controls.sectionBuild = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionCharImport, "BOTTOMLEFT", true }, { 0, 18, 650, 182 }, "Build Sharing")
-	self.controls.generateCodeLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionBuild, "TOPLEFT" }, { 6, 14, 0, 16 }, "^7Generate a code to share this build with other Path of Building users:")
-	self.controls.generateCode = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.generateCodeLabel, "RIGHT" }, { 4, 0, 80, 20 }, "Generate", function()
-		self.controls.generateCodeOut:SetText(common.base64.encode(Deflate(self.build:SaveDB("code"))):gsub("+","-"):gsub("/","_"))
-	end)
-	self.controls.enablePartyExportBuffs = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.generateCode, "RIGHT" }, { 100, 0, 18 }, "Export Support", function(state)
-		self.build.partyTab.enableExportBuffs = state
-		self.build.buildFlag = true
-	end, "This is for party play, to export support character, it enables the exporting of auras, curses and modifiers to the enemy", false)
-	self.controls.generateCodeOut = new("EditControl"):EditControl({ "TOPLEFT", self.controls.generateCodeLabel, "BOTTOMLEFT" }, { 0, 8, 250, 20 }, "", "Code", "%Z")
-	self.controls.generateCodeOut.enabled = function()
-		return #self.controls.generateCodeOut.buf > 0
+	self.controls.sectionShare = new("SectionControl"):SectionControl({ "TOPLEFT", self, "TOPLEFT" }, { 0, 0, sectionWidth, 126 }, "Share this build")
+	self.controls.sectionShare.x = function()
+		return twoColumns() and 10 + sectionWidth + sectionGap or 10
 	end
-	self.controls.generateCodeCopy = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.generateCodeOut, "RIGHT" }, { 8, 0, 60, 20 }, "Copy", function()
-		Copy(self.controls.generateCodeOut.buf)
-		self.controls.generateCodeOut:SetText("")
-	end)
-	self.controls.generateCodeCopy.enabled = function()
-		return #self.controls.generateCodeOut.buf > 0
+	self.controls.sectionShare.y = function()
+		if twoColumns() then
+			return sectionGap
+		end
+		return sectionGap * 3 + self.controls.sectionCharImport.height() + self.controls.sectionBuild.height
+	end
+	self.controls.generateCodeLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionShare, "TOPLEFT" }, { 10, 16, 0, 16 }, "Send someone a link or a code, and they can open this build in Path of Building.")
+	local function makeCode()
+		return (common.base64.encode(Deflate(self.build:SaveDB("code"))):gsub("+","-"):gsub("/","_"))
 	end
 
 	local getExportSitesFromImportList = function()
@@ -163,45 +206,67 @@ function ImportTabClass:ImportTab(build)
 	end
 	local exportWebsitesList = getExportSitesFromImportList()
 
-	self.controls.exportFrom = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.generateCodeCopy, "RIGHT" }, { 8, 0, 120, 20 }, exportWebsitesList, function(_, selectedWebsite)
-		main.lastExportWebsite = selectedWebsite.id
-		self.exportWebsiteSelected = selectedWebsite.id
-	end)
-	self.controls.exportFrom:SelByValue(self.exportWebsiteSelected or main.lastExportWebsite or "Pastebin", "id")
-	self.controls.generateCodeByLink = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.exportFrom, "RIGHT" }, { 8, 0, 100, 20 }, "Share", function()
+	self.controls.generateCodeByLink = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.generateCodeLabel, "BOTTOMLEFT" }, { 0, 10, 100, 20 }, function()
+		return self.creatingLink and "Creating..." or "Create link"
+	end, function()
 		local exportWebsite = exportWebsitesList[self.controls.exportFrom.selIndex]
-		local subScriptId = buildSites.UploadBuild(self.controls.generateCodeOut.buf, exportWebsite)
+		local subScriptId = buildSites.UploadBuild(makeCode(), exportWebsite)
 		if subScriptId then
 			self.controls.generateCodeOut:SetText("")
-			self.controls.generateCodeByLink.label = "Creating link..."
+			self.shareStatus = nil
+			self.creatingLink = true
 			launch:RegisterSubScript(subScriptId, function(pasteLink, errMsg)
-				self.controls.generateCodeByLink.label = "Share"
+				self.creatingLink = false
 				if errMsg then
-					main:OpenMessagePopup(exportWebsite.id, "Error creating link:\n"..errMsg)
+					main:OpenMessagePopup(exportWebsite.label, "Couldn't create a link:\n"..errMsg)
 				else
 					self.controls.generateCodeOut:SetText(exportWebsite.codeOut..pasteLink)
+					self.shareStatus = "Your link is ready."
 				end
 			end)
 		end
 	end)
 	self.controls.generateCodeByLink.enabled = function()
-		for _, exportSite in ipairs(exportWebsitesList) do
-			if #self.controls.generateCodeOut.buf > 0 and self.controls.generateCodeOut.buf:match(exportSite.matchURL) then
-				return false
-			end
-		end
+		return not self.creatingLink
+	end
+	self.controls.generateCodeByLink.tooltipText = "Uploads this build to the site you pick and gives you a short link to it."
+	self.controls.exportFromLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.generateCodeByLink, "RIGHT" }, { 8, 0, 0, 16 }, "on")
+	self.controls.exportFrom = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.exportFromLabel, "RIGHT" }, { 8, 0, 120, 20 }, exportWebsitesList, function(_, selectedWebsite)
+		main.lastExportWebsite = selectedWebsite.id
+		self.exportWebsiteSelected = selectedWebsite.id
+	end)
+	self.controls.exportFrom:SelByValue(self.exportWebsiteSelected or main.lastExportWebsite or "Pastebin", "id")
+	self.controls.exportFrom.enabled = self.controls.generateCodeByLink.enabled
+	self.controls.generateCode = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.exportFrom, "RIGHT" }, { 24, 0, 100, 20 }, "Create code", function()
+		self.controls.generateCodeOut:SetText(makeCode())
+		self.shareStatus = "Your code is ready. It's long, so copy it with the button."
+	end)
+	self.controls.generateCode.enabled = self.controls.generateCodeByLink.enabled
+	self.controls.generateCode.tooltipText = "Makes a long code that holds the whole build. Nothing is uploaded."
+	self.controls.generateCodeOut = new("EditControl"):EditControl({ "TOPLEFT", self.controls.generateCodeByLink, "BOTTOMLEFT" }, { 0, 8, 520, 20 }, "", nil, "%Z")
+	self.controls.generateCodeOut:SetPlaceholder("Your link or code will appear here")
+	self.controls.generateCodeOut.enabled = function()
 		return #self.controls.generateCodeOut.buf > 0
 	end
-	self.controls.exportFrom.enabled = function()
-		for _, exportSite in ipairs(exportWebsitesList) do
-			if #self.controls.generateCodeOut.buf > 0 and self.controls.generateCodeOut.buf:match(exportSite.matchURL) then
-				return false
-			end
-		end
-		return #self.controls.generateCodeOut.buf > 0
-	end
-	self.controls.generateCodeNote = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.generateCodeOut, "BOTTOMLEFT" }, { 0, 4, 0, 14 }, "^7Note: this code can be very long; you can use 'Share' to shrink it.")
-	self.controls.importCodeHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.generateCodeNote, "BOTTOMLEFT" }, { 0, 26, 0, 16 }, "^7To import a build, enter URL or code here:")
+	self.controls.generateCodeCopy = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.generateCodeOut, "RIGHT" }, { 8, 0, 70, 20 }, "Copy", function()
+		Copy(self.controls.generateCodeOut.buf)
+		self.shareStatus = colorCodes.POSITIVE.."Copied to your clipboard."
+	end)
+	self.controls.generateCodeCopy.enabled = self.controls.generateCodeOut.enabled
+	self.controls.enablePartyExportBuffs = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.controls.generateCodeOut, "BOTTOMLEFT" }, { 0, 8, 18 }, "Include party support effects", function(state)
+		self.build.partyTab.enableExportBuffs = state
+		self.build.buildFlag = true
+	end, "For support characters: also exports the build's auras, curses and enemy modifiers,\nso someone can load them in their Party tab.", false)
+	self.controls.enablePartyExportBuffs.labelRight = true
+	self.controls.generateCodeNote = new("LabelControl"):LabelControl({ "TOPRIGHT", self.controls.generateCodeCopy, "BOTTOMRIGHT" }, { 0, 9, function()
+		return DrawStringWidth(14, "VAR", self.shareStatus or "")
+	end, 14 }, function()
+		return self.shareStatus or ""
+	end)
+
+	-- Open a shared build
+	self.controls.sectionBuild = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionCharImport, "BOTTOMLEFT", true }, { 0, sectionGap, sectionWidth, 108 }, "Open a shared build")
+	self.controls.importCodeHeader = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.sectionBuild, "TOPLEFT" }, { 10, 16, 0, 16 }, "Paste a build link (pobb.in, Maxroll, poe.ninja and others) or a build code:")
 
 	local importCodeHandle = function (buf)
 		self.importCodeSite = nil
@@ -218,7 +283,7 @@ function ImportTabClass:ImportTab(build)
 			self.controls.importCodeMode.selIndex = 2
 		end
 
-		self.importCodeDetail = colorCodes.NEGATIVE.."Invalid input"
+		self.importCodeDetail = colorCodes.NEGATIVE.."That isn't a build link or code we recognise."
 		local urlText = buf:gsub("^[%s?]+", ""):gsub("[%s?]+$", "") -- Quick Trim
 		if urlText:match("youtube%.com/redirect%?") or urlText:match("google%.com/url%?") then
 			local nested_url = urlText:gsub(".*[?&]q=([^&]+).*", "%1")
@@ -229,7 +294,7 @@ function ImportTabClass:ImportTab(build)
 			if urlText:match(buildSites.websiteList[j].matchURL) then
 				self.controls.importCodeIn.text = urlText
 				self.importCodeValid = true
-				self.importCodeDetail = colorCodes.POSITIVE.."URL is valid ("..buildSites.websiteList[j].label..")"
+				self.importCodeDetail = colorCodes.POSITIVE.."Build link from "..buildSites.websiteList[j].label
 				self.importCodeSite = j
 				if buf ~= urlText then
 					self.controls.importCodeIn:SetText(urlText, false)
@@ -268,7 +333,7 @@ function ImportTabClass:ImportTab(build)
 			Copy(xmlText)
 		end
 		self.importCodeValid = true
-		self.importCodeDetail = colorCodes.POSITIVE.."Code is valid"
+		self.importCodeDetail = colorCodes.POSITIVE.."Build code recognised"
 		self.importCodeXML = xmlText
 	end
 
@@ -278,7 +343,7 @@ function ImportTabClass:ImportTab(build)
 		end
 
 		if self.controls.importCodeMode.selIndex == 1 then
-			main:OpenConfirmPopup("Build Import", colorCodes.WARNING.."Warning:^7 Importing to the current build will erase ALL existing data for this build.", "Import", function()
+			main:OpenConfirmPopup("Replace this build", colorCodes.WARNING.."Everything in this build will be replaced by the shared one.", "Replace", function()
 				self.build:Shutdown()
 				self.build:Init(self.build.dbFileName, self.build.buildName, self.importCodeXML, false, self.importCodeSite and self.controls.importCodeIn.buf or nil)
 				self.build.viewMode = "TREE"
@@ -293,27 +358,31 @@ function ImportTabClass:ImportTab(build)
 				end
 			end
 		else
-			self.build:Shutdown()
-			self.build:Init(false, "Imported build", self.importCodeXML, false, self.importCodeSite and self.controls.importCodeIn.buf or nil)
-			self.build.viewMode = "TREE"
+			local function openAsNew()
+				self.build:Shutdown()
+				self.build:Init(false, "Imported build", self.importCodeXML, false, self.importCodeSite and self.controls.importCodeIn.buf or nil)
+				self.build.viewMode = "TREE"
+			end
+			if self.build.unsaved then
+				main:OpenConfirmPopup("Open shared build", colorCodes.WARNING.."Changes you haven't saved in the current build will be lost.", "Open anyway", openAsNew)
+			else
+				openAsNew()
+			end
 		end
 	end
 
-	self.controls.importCodeIn = new("EditControl"):EditControl({ "TOPLEFT", self.controls.importCodeHeader, "BOTTOMLEFT" }, { 0, 4, 328, 20 }, "", nil, nil, nil, importCodeHandle, nil, nil, true)
+	self.controls.importCodeIn = new("EditControl"):EditControl({ "TOPLEFT", self.controls.importCodeHeader, "BOTTOMLEFT" }, { 0, 8, sectionWidth - 20, 20 }, "", nil, nil, nil, importCodeHandle, nil, nil, true)
+	self.controls.importCodeIn:SetPlaceholder("Paste a link or code here")
 	self.controls.importCodeIn.enterFunc = function()
 		if self.importCodeValid then
 			self.controls.importCodeGo.onClick()
 		end
 	end
-	self.controls.importCodeState = new("LabelControl"):LabelControl({ "LEFT", self.controls.importCodeIn, "RIGHT" }, { 8, 0, 0, 16 })
-	self.controls.importCodeState.label = function()
-		return self.importCodeDetail or ""
-	end
-	self.controls.importCodeMode = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.importCodeIn, "BOTTOMLEFT" }, { 0, 4, 200, 20 }, { "Import to this build", "Import to a new build", "Import as comparison" })
+	self.controls.importCodeMode = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.importCodeIn, "BOTTOMLEFT" }, { 0, 12, 180, 20 }, { "Replace this build", "Open as a new build", "Compare with this build" })
 	self.controls.importCodeMode.enabled = function()
 		return (self.build.dbFileName or self.controls.importCodeMode.selIndex == 3) and self.importCodeValid
 	end
-	self.controls.importCodeGo = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.importCodeMode, "RIGHT" }, { 8, 0, 160, 20 }, "Import", function()
+	self.controls.importCodeGo = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.importCodeMode, "RIGHT" }, { 8, 0, 100, 28 }, "Open", function()
 		if self.importCodeSite and not self.importCodeXML then
 			self.importCodeFetching = true
 			local selectedWebsite = buildSites.websiteList[self.importCodeSite]
@@ -340,8 +409,13 @@ function ImportTabClass:ImportTab(build)
 		importSelectedBuild()
 	end)
 	self.controls.importCodeGo.label = function ()
-		return self.importCodeFetching and "Retrieving paste.." or "Import"
+		return self.importCodeFetching and "Loading..." or "Open"
 	end
+	self.controls.importCodeGo.style = "PRIMARY"
+	self.controls.importCodeGo.textHeight = 16
+	self.controls.importCodeState = new("LabelControl"):LabelControl({ "LEFT", self.controls.importCodeGo, "RIGHT" }, { 10, 0, 0, 16 }, function()
+		return self.importCodeDetail or ""
+	end)
 	self.controls.importCodeGo.enabled = function()
 		return self.importCodeValid and not self.importCodeFetching
 	end
@@ -359,9 +433,9 @@ function ImportTabClass:ImportTab(build)
 		local spec = self.build.treeTab and self.build.treeTab.specList[self.exportSpecIndex]
 		self.controls.poe2ExportPath:SetText(BuildExportPoE2.BuildPath(buildName, spec and spec.treeVersion, self.controls.poe2ExportPath.buf))
 	end
-	self.controls.sectionPoE2Export = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionBuild, "BOTTOMLEFT", true }, { 0, 18, 650, 384 }, "In-game build planner")
-	self.controls.poe2ExportDesc = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.sectionPoE2Export,"TOPLEFT"}, {6, 14, 0, 16}, "^7Save this build as a .build file the in-game build planner can load, or import a tree from one.")
-	self.controls.poe2ExportDesc2 = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.poe2ExportDesc, "BOTTOMLEFT" }, { 0, 2, 0, 14 }, "^8Each file holds one passive tree, one skill set and one item set.")
+	self.controls.sectionPoE2Export = new("SectionControl"):SectionControl({ "TOPLEFT", self.controls.sectionShare, "BOTTOMLEFT", true }, { 0, sectionGap, sectionWidth, 384 }, "Use it in the game's build planner")
+	self.controls.poe2ExportDesc = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.sectionPoE2Export,"TOPLEFT"}, {10, 16, 0, 16}, "Save this build as a file that the build planner inside the game can load.")
+	self.controls.poe2ExportDesc2 = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.poe2ExportDesc, "BOTTOMLEFT" }, { 0, 2, 0, 14 }, Theme.mutedCode.."Each file holds one passive tree, one skill set and one item set.")
 
 	self.controls.buildPlannerBuildName = new("EditControl"):EditControl({ "TOPLEFT", self.controls.poe2ExportDesc2, "BOTTOMLEFT" }, { 0, 8, 200, 20 }, nil, "Build name", nil, nil, function()
 		updateBuildPlannerPath()
@@ -369,9 +443,9 @@ function ImportTabClass:ImportTab(build)
 	self.controls.buildPlannerBuildName:SetPlaceholder("Unnamed Build")
 	self.controls.buildPlannerAuthorName = new("EditControl"):EditControl({"LEFT",self.controls.buildPlannerBuildName,"RIGHT"}, {8, 0, 200, 20}, nil, "Author name", nil, nil)
 	self.controls.buildPlannerAuthorName:SetPlaceholder("Author")
-	self.controls.buildPlannerTreeLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 0, 8, 0, 16 }, "^7Tree")
-	self.controls.buildPlannerSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 188, 8, 0, 16 }, "^7Skill")
-	self.controls.buildPlannerItemLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 376, 8, 0, 16 }, "^7Item")
+	self.controls.buildPlannerTreeLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 0, 8, 0, 16 }, "Passive tree")
+	self.controls.buildPlannerSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 188, 8, 0, 16 }, "Skill set")
+	self.controls.buildPlannerItemLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.buildPlannerBuildName, "BOTTOMLEFT" }, { 376, 8, 0, 16 }, "Item set")
 	self.controls.buildPlannerSpec = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.buildPlannerTreeLabel, "BOTTOMLEFT" }, { 0, 2, 180, 20 }, {}, function(index, value)
 		self.exportSpecIndex = value.key
 		updateBuildPlannerPath()
@@ -382,9 +456,9 @@ function ImportTabClass:ImportTab(build)
 	self.controls.buildPlannerItemSet = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.buildPlannerSkillSet, "RIGHT" }, { 8, 0, 180, 20 }, {}, function(index, value)
 		self.exportItemSetId = value.key
 	end, "^7Which item set to export")
-	self.controls.buildPlannerUseGeneratedItemText = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.controls.buildPlannerSpec, "BOTTOMLEFT" }, { 0, 2, 18 }, "Generated text for empty item notes", function()
+	self.controls.buildPlannerUseGeneratedItemText = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", self.controls.buildPlannerSpec, "BOTTOMLEFT" }, { 0, 2, 18 }, "Describe items that have no note", function()
 		self.build.modFlag = true
-	end, "^7For items without a note, generate a note that contains the current mods, item name and item base", true)
+	end, "^7Items without a note get one listing their name, base and mods.", true)
 	self.controls.buildPlannerUseGeneratedItemText.labelRight = true
 	self:RefreshBuildPlannerSets()
 
@@ -400,7 +474,7 @@ function ImportTabClass:ImportTab(build)
 	local function displayPath(path)
 		return self.controls.poe2ExportShowPath.state and path or BuildExportPoE2.DisplayPath(path)
 	end
-	self.controls.poe2ExportOpenFolder = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.buildPlannerDescription, "BOTTOMLEFT" }, { 0, 36, 110, 20 }, "Open Folder", function()
+	self.controls.poe2ExportOpenFolder = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.buildPlannerDescription, "BOTTOMLEFT" }, { 0, 36, 110, 20 }, "Open folder", function()
 		local path = self.controls.poe2ExportPath.buf
 		local directory = path:match("^(.*[/\\])") or "."
 		local err = OpenURL(directory)
@@ -409,8 +483,9 @@ function ImportTabClass:ImportTab(build)
 		end
 	end)
 	self.controls.poe2ExportOpenFolder.tooltipText = "^7Open the build planner save folder."
-	self.controls.poe2ExportShowPath = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.poe2ExportOpenFolder, "RIGHT" }, { 120, 1, 18 }, "Show full path", nil, "^7Reveal the editable absolute save path.", false)
-	self.controls.poe2ExportSave = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.buildPlannerDescription, "BOTTOMLEFT" }, { 0, 64, 140, 20 }, "Export Selected Sets", function()
+	self.controls.poe2ExportShowPath = new("CheckBoxControl"):CheckBoxControl({ "LEFT", self.controls.poe2ExportOpenFolder, "RIGHT" }, { 12, 0, 18 }, "Change where it's saved", nil, "^7Shows the full path, which you can edit.", false)
+	self.controls.poe2ExportShowPath.labelRight = true
+	self.controls.poe2ExportSave = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.buildPlannerDescription, "BOTTOMLEFT" }, { 0, 64, 140, 20 }, "Save file", function()
 		local path = self.controls.poe2ExportPath.buf
 		local function doWrite()
 			local ok, err = BuildExportPoE2.WriteFile(self.build, path, self:GetBuildPlannerMetadata(), {
@@ -437,8 +512,8 @@ function ImportTabClass:ImportTab(build)
 	self.controls.poe2ExportSave.enabled = function()
 		return self.controls.poe2ExportPath.buf and self.controls.poe2ExportPath.buf ~= ""
 	end
-	self.controls.poe2ExportSave.tooltipText = "^7Writes a single file containing the three sets picked above."
-	self.controls.poe2ExportSaveAll = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ExportSave, "RIGHT" }, { 8, 0, 140, 20 }, "Export All Loadouts", function()
+	self.controls.poe2ExportSave.tooltipText = "^7Saves one file with the tree, skill set and item set picked above."
+	self.controls.poe2ExportSaveAll = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ExportSave, "RIGHT" }, { 8, 0, 140, 20 }, "Save every loadout", function()
 		local path = self.controls.poe2ExportPath.buf
 		local loadouts = BuildExportPoE2.GetLoadouts(self.build)
 		local function doWrite()
@@ -475,26 +550,28 @@ function ImportTabClass:ImportTab(build)
 	self.controls.poe2ExportSaveAll.enabled = function()
 		return self.controls.poe2ExportPath.buf and self.controls.poe2ExportPath.buf ~= ""
 	end
-	self.controls.poe2ExportSaveAll.tooltipText = "^7Exports one file per loadout. The loadout name is appended to each filename."
+	self.controls.poe2ExportSaveAll.tooltipText = "^7Saves one file per loadout, with the loadout's name added to each file name."
 
-	self.controls.poe2ImportLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.poe2ExportSave, "BOTTOMLEFT" }, { 0, 12, 0, 16 }, "^7Import a passive tree or skills from a .build file in the save folder:")
-	self.controls.poe2ImportFile = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.poe2ImportLabel, "BOTTOMLEFT" }, { 0, 4, 360, 20 }, {}, nil, "^7.build files in the save folder")
+	self.controls.poe2ImportLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.poe2ExportSave, "BOTTOMLEFT" }, { 0, 14, 0, 16 }, "Or bring a tree or skills in from a planner file in that folder:")
+	self.controls.poe2ImportFile = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.poe2ImportLabel, "BOTTOMLEFT" }, { 0, 4, 330, 20 }, {}, nil, "^7.build files in the save folder")
 	self.controls.poe2ImportRefresh = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ImportFile, "RIGHT" }, { 8, 0, 70, 20 }, "Refresh", function()
 		self:RefreshBuildPlannerFiles()
 	end)
-	self.controls.poe2ImportGo = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ImportRefresh, "RIGHT" }, { 8, 0, 80, 20 }, "Import Tree", function()
+	self.controls.poe2ImportGo = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ImportRefresh, "RIGHT" }, { 8, 0, 80, 20 }, "Import tree", function()
 		self:ImportBuildPlannerTree(self.controls.poe2ImportFile:GetSelValue().path)
 	end)
 	self.controls.poe2ImportGo.enabled = function()
 		return self.controls.poe2ImportFile:GetSelValue() ~= nil
 	end
 	self.controls.poe2ImportGo.tooltipText = "^7Adds the file's passive tree to this build as a new tree."
-	self.controls.poe2ImportSkills = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ImportGo, "RIGHT" }, { 8, 0, 90, 20 }, "Import Skills", function()
+	self.controls.poe2ImportSkills = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.poe2ImportGo, "RIGHT" }, { 8, 0, 90, 20 }, "Import skills", function()
 		self:ImportBuildPlannerSkills(self.controls.poe2ImportFile:GetSelValue().path)
 	end)
 	self.controls.poe2ImportSkills.enabled = self.controls.poe2ImportGo.enabled
 	self.controls.poe2ImportSkills.tooltipText = "^7Adds the file's skills to this build as a new skill set."
 	self:RefreshBuildPlannerFiles()
+
+	self.controls.scrollBarV = new("ScrollBarControl"):ScrollBarControl(nil, { 0, 0, 18, 0 }, 60, "VERTICAL", true)
 
 	-- validate the status of the api the first time
 	self:RefreshAuthStatus()
@@ -618,14 +695,14 @@ function ImportTabClass:RefreshAuthStatus()
 			if valid then
 				if self.charImportMode == "AUTHENTICATION" then
 					self.charImportMode = "GETACCOUNTNAME"
-					self.charImportStatus = "Authenticated"
+					self.charImportStatus = signedIn
 				end
 				if updateSettings then
 					self:SaveApiSettings()
 				end
 			else
 				self.charImportMode = "AUTHENTICATION"
-				self.charImportStatus = colorCodes.WARNING.."Not authenticated"
+				self.charImportStatus = notSignedIn
 			end
 		end)
 end
@@ -677,11 +754,33 @@ end
 
 function ImportTabClass:Draw(viewPort, inputEvents)
 	self.x = viewPort.x
-	self.y = viewPort.y
 	self.width = viewPort.width
 	self.height = viewPort.height
 
+	local scrollBar = self.controls.scrollBarV
+	scrollBar.x = viewPort.x + viewPort.width - 18
+	scrollBar.y = viewPort.y
+	scrollBar.height = viewPort.height
+	local contentHeight = 0
+	self.y = 0
+	for _, section in ipairs({ self.controls.sectionBuild, self.controls.sectionPoE2Export }) do
+		local _, y = section:GetPos()
+		local _, height = section:GetSize()
+		contentHeight = m_max(contentHeight, y + height + sectionGap)
+	end
+	scrollBar:SetContentDimension(contentHeight, viewPort.height)
+	self.y = viewPort.y - scrollBar.offset
+
 	self:ProcessControlsInput(inputEvents, viewPort)
+	for _, event in ipairs(inputEvents) do
+		if event.type == "KeyUp" then
+			if scrollBar:IsScrollDownKey(event.key) then
+				scrollBar:Scroll(1)
+			elseif scrollBar:IsScrollUpKey(event.key) then
+				scrollBar:Scroll(-1)
+			end
+		end
+	end
 
 	main:DrawBackground(viewPort)
 
@@ -707,7 +806,7 @@ function ImportTabClass:DownloadCharacterList()
 	end
 
 	self.charImportMode = "DOWNLOADCHARLIST"
-	self.charImportStatus = "Retrieving character list..."
+	self.charImportStatus = "Getting your characters..."
 	local realm = realmList[self.controls.accountRealm.selIndex]
 	main.api:DownloadCharacterList(realm.realmCode, function(body, errMsg, updateSettings)
 		if updateSettings then
@@ -715,15 +814,15 @@ function ImportTabClass:DownloadCharacterList()
 		end
 		if errMsg == main.api.ERROR_NO_AUTH then
 			self.charImportMode = "AUTHENTICATION"
-			self.charImportStatus = colorCodes.WARNING.."Not authenticated"
+			self.charImportStatus = notSignedIn
 			return
 		elseif errMsg == "Response code: 401" then
-			self.charImportStatus = colorCodes.NEGATIVE.."Sign-in is required."
-			self.charImportMode = "GETSESSIONID"
+			self.charImportStatus = colorCodes.NEGATIVE.."Please sign in again."
+			self.charImportMode = "AUTHENTICATION"
 			return
 		elseif errMsg == "Response code: 403" then
-			self.charImportStatus = colorCodes.NEGATIVE.."Account profile is private."
-			self.charImportMode = "GETSESSIONID"
+			self.charImportStatus = colorCodes.NEGATIVE.."Your Path of Exile profile is private."
+			self.charImportMode = "GETACCOUNTNAME"
 			return
 		elseif errMsg == "Response code: 404" then
 			self.charImportStatus = colorCodes.NEGATIVE.."Account name is incorrect."
@@ -752,7 +851,7 @@ function ImportTabClass:DownloadCharacterList()
 			return
 		end
 
-		self.charImportStatus = "Character list successfully retrieved."
+		self.charImportStatus = "Pick a character to import:"
 		self.charImportMode = "SELECTCHAR"
 		self.lastRealm = realm.id
 		main.lastRealm = realm.id
@@ -850,7 +949,7 @@ end
 
 function ImportTabClass:DownloadCharacter(callback)
 	self.charImportMode = "IMPORTING"
-	self.charImportStatus = "Retrieving character data..."
+	self.charImportStatus = "Getting the character..."
 	local realm = realmList[self.controls.accountRealm.selIndex]
 	local charSelect = self.controls.charSelect
 	local charData = charSelect.list[charSelect.selIndex].char
@@ -862,7 +961,7 @@ function ImportTabClass:DownloadCharacter(callback)
 		if errMsg then
 			if errMsg == main.api.ERROR_NO_AUTH then
 				self.charImportMode = "AUTHENTICATION"
-				self.charImportStatus = colorCodes.WARNING.."Not authenticated"
+				self.charImportStatus = notSignedIn
 				return
 			elseif errMsg == "Response code: 429" then
 				self.charImportStatus = function() return colorCodes.NEGATIVE.."Requests are being sent too fast, try again in " .. tostring(m_max(0, body - os.time())) .. " seconds." end
@@ -904,6 +1003,18 @@ function ImportTabClass:DownloadPassiveTree()
 	end)
 end
 
+function ImportTabClass:DownloadEverything()
+	self:DownloadCharacter(function(charData)
+		self:ImportPassiveTreeAndJewels(charData)
+		self.build.calcsTab:BuildOutput()
+		self:ImportItemsAndSkills(charData)
+		-- Anything other than plain success, such as skipped gems, is reported as it is
+		if self.charImportStatus:sub(1, #colorCodes.POSITIVE) == colorCodes.POSITIVE then
+			self.charImportStatus = colorCodes.POSITIVE.."Character imported. Look through it in the tabs above."
+		end
+	end)
+end
+
 function ImportTabClass:DownloadItems()
 	self:DownloadCharacter(function(charData)
 		self:ImportItemsAndSkills(charData)
@@ -938,7 +1049,7 @@ end
 
 function ImportTabClass:ImportPassiveTreeAndJewels(charData)
 	local charPassiveData = charData.passives
-	self.charImportStatus = colorCodes.POSITIVE.."Passive tree and jewels successfully imported."
+	self.charImportStatus = colorCodes.POSITIVE.."Passive tree and jewels imported."
 	self.build.spec.jewel_data = copyTable(charPassiveData.jewel_data)
 	--ConPrintTable(charPassiveData)
 	if self.controls.charImportTreeClearJewels.state then
@@ -1155,7 +1266,7 @@ function ImportTabClass:ImportItemsAndSkills(charData)
 		self.build.skillsTab.controls.groupList.selValue = nil
 		self.build.skillsTab:SetDisplayGroup()
 	end
-	self.charImportStatus = colorCodes.POSITIVE.."Items and skills successfully imported."
+	self.charImportStatus = colorCodes.POSITIVE.."Items and skills imported."
 	--ConPrintTable(charItemData)
 	for _, itemData in ipairs(charItemData) do
 		self:ImportItem(itemData)

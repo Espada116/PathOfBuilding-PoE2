@@ -268,7 +268,7 @@ Fireball 20/0  1
 		reimportSingleGem("Linen Wraps", "Gloves", "Fireball")
 
 		assert.are.equal(1, #build.skillsTab.socketGroupList)
-		assert.is_truthy(build.importTab.charImportStatus:find("successfully imported", 1, true))
+		assert.is_truthy(build.importTab.charImportStatus:find("Items and skills imported.", 1, true))
 		assert.are.equal(initialPopupCount, #main.popups)
 	end)
 
@@ -865,5 +865,48 @@ Fireball 20/0  1
 		srcInstance = activeEffect.srcInstance
 		assert.are.equal(3, srcInstance.statSet[grantedEffectId])
 		assert.are.equal(2, srcInstance.statSetCalcs[grantedEffectId])
+	end)
+
+	it("imports the passive tree, items and skills from a single character download", function()
+		local importTab = build.importTab
+		local downloads = 0
+		importTab.DownloadCharacter = function(_, callback)
+			downloads = downloads + 1
+			local charData = buildImportPayload({ makeImportItem("Crude Bow", "Weapon") }, { makeGemEntry(false, "Lightning Arrow", 5) })
+			charData.name = "Test"
+			charData.league = "Standard"
+			charData.class = "Ranger"
+			charData.jewels = { }
+			charData.passives = { hashes = { }, specialisations = { }, skill_overrides = { }, quest_stats = { }, jewel_data = { } }
+			callback(charData)
+		end
+
+		importTab:DownloadEverything()
+		runCallback("OnFrame")
+
+		assert.are.equal(1, downloads)
+		assert.are.equal("Ranger", build.spec.curClassName)
+		assert.are.equal(DEFAULT_CHARACTER_LEVEL, build.characterLevel)
+		assert.are.equal("Crude Bow", build.itemsTab.items[build.itemsTab.slots["Weapon 1"].selItemId].baseName)
+		local gemNames = { }
+		for _, socketGroup in ipairs(build.skillsTab.socketGroupList) do
+			gemNames[socketGroup.gemList[1].nameSpec] = true
+		end
+		assert.is_true(gemNames["Lightning Arrow"])
+		assert.is_truthy(importTab.charImportStatus:match("Character imported"))
+	end)
+
+	it("reports skipped gems after importing everything", function()
+		local importTab = build.importTab
+		importTab.DownloadCharacter = function(_, callback)
+			local charData = buildImportPayload({ }, { makeGemEntry(false, "No Such Gem", 5) })
+			charData.name, charData.league, charData.class, charData.jewels = "Test", "Standard", "Ranger", { }
+			charData.passives = { hashes = { }, specialisations = { }, skill_overrides = { }, quest_stats = { }, jewel_data = { } }
+			callback(charData)
+		end
+
+		importTab:DownloadEverything()
+
+		assert.is_truthy(importTab.charImportStatus:match("unrecognised gem"))
 	end)
 end)

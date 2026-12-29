@@ -18,7 +18,7 @@ function PowerReportListClass:PowerReportListControl(anchor, rect, nodeSelectCal
 	self.powerColumn = { width = width * 0.16, label = "", sortable = true }
 	self.colList = {
 		{ width = width * 0.15, label = "Type", sortable = true },
-		{ width = width * 0.45, label = "Node Name" },
+		{ width = width * 0.45, label = "Passive" },
 		self.powerColumn,
 		{ width = width * 0.05, label = "Points", sortable = true },
 		{ width = width * 0.16, label = "Per Point", sortable = true },
@@ -27,10 +27,10 @@ function PowerReportListClass:PowerReportListControl(anchor, rect, nodeSelectCal
 	self.nodeSelectCallback = nodeSelectCallback
 	self.showClusters = false
 	self.allocated = false
-	self.label = "Building Tree..."
+	self.label = "Ranking passives..."
 	
 	self.controls.filterSelect = new("DropDownControl"):DropDownControl({ "BOTTOMRIGHT", self, "TOPRIGHT" }, { 0, -2, 200, 20 },
-		{ "Show Unallocated", "Show Unallocated & Clusters", "Show Allocated" },
+		{ "Passives you could take", "Including clusters", "Passives you have" },
 		function(index, value)
 			self.showClusters = index == 2
 			self.allocated = index == 3
@@ -45,7 +45,7 @@ function PowerReportListClass:SetReport(stat, report)
 	self.originalList = report or {}
 
 	if stat and stat.stat then
-		self.label = report and "Click to focus node on tree" or "Building Tree..."
+		self.label = report and "Click a passive to see it on the tree" or "Ranking passives..."
 	else
 		self.label = "^7\""..self.powerColumn.label.."\" not supported.  Select a specific stat from the dropdown."
 	end

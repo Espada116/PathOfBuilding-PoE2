@@ -480,9 +480,9 @@ describe("ImportTab BuildPlanner export option", function()
 		local importTab = build.importTab
 		local option = importTab.controls.buildPlannerUseGeneratedItemText
 
-		assert.are.equal("Tree", StripEscapes(importTab.controls.buildPlannerTreeLabel.label))
-		assert.are.equal("Skill", StripEscapes(importTab.controls.buildPlannerSkillLabel.label))
-		assert.are.equal("Item", StripEscapes(importTab.controls.buildPlannerItemLabel.label))
+		assert.are.equal("Passive tree", StripEscapes(importTab.controls.buildPlannerTreeLabel.label))
+		assert.are.equal("Skill set", StripEscapes(importTab.controls.buildPlannerSkillLabel.label))
+		assert.are.equal("Item set", StripEscapes(importTab.controls.buildPlannerItemLabel.label))
 		assert.are.equal("TOPLEFT", option.anchor.point)
 		assert.are.equal(importTab.controls.buildPlannerSpec, option.anchor.other)
 		assert.is_true(option.labelRight)
@@ -528,5 +528,46 @@ describe("ImportTab quest reward import", function()
 		assert.are.equals(58, build.configTab.placeholder.configBossFaceBroken)
 		runCallback("OnFrame")
 		assert.is_false(build.configTab.varControls.configBossFaceBroken.shown())
+	end)
+end)
+
+describe("ImportTab sharing", function()
+	local realDeflate, realInflate = Deflate, Inflate
+
+	-- The headless versions don't keep the data
+	setup(function()
+		_G.Deflate = function(text) return text end
+		_G.Inflate = function(text) return text and text:find("<PathOfBuilding", 1, true) and text or nil end
+	end)
+
+	teardown(function()
+		_G.Deflate, _G.Inflate = realDeflate, realInflate
+	end)
+
+	it("opens a code it created as a new build, and asks first if there are unsaved changes", function()
+		newBuild()
+		build.characterLevelAutoMode = false
+		build.characterLevel = 37
+		build.configTab.input.usePowerCharges = true
+		local controls = build.importTab.controls
+		controls.generateCode.onClick()
+		local code = controls.generateCodeOut.buf
+		assert.is_true(#code > 100)
+
+		newBuild()
+		runCallback("OnFrame")
+		controls = build.importTab.controls
+		controls.importCodeIn:SetText("not a build", true)
+		assert.is_false(controls.importCodeGo.enabled())
+		controls.importCodeIn:SetText(code, true)
+		assert.is_true(controls.importCodeGo.enabled())
+		assert.are.equal("Open as a new build", controls.importCodeMode:GetSelValue())
+
+		build.unsaved = true
+		controls.importCodeGo.onClick()
+		assert.are_not.equal(37, build.characterLevel)
+		main.popups[1].controls.confirm.onClick()
+		assert.are.equal(37, build.characterLevel)
+		assert.is_true(build.configTab.input.usePowerCharges)
 	end)
 end)
