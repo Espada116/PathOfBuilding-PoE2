@@ -257,46 +257,23 @@ function DropDownClass:Draw(viewPort, noTooltip)
 	local dropExtra = self.dropHeight + 4
 	scrollBar:SetContentDimension(lineHeight * self:GetDropCount(), self.dropHeight)
 	local dropY = self.dropUp and y - dropExtra or y + height
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif mOver or self.dropped then
-		SetDrawColor(1, 1, 1)
-	elseif self.borderFunc then
-		local r, g, b = self.borderFunc()
-		SetDrawColor(r, g, b)
-	else
-		SetDrawColor(0.5, 0.5, 0.5)
+	Theme:Box(x, y, width, height, not enabled and "panel" or (mOver and not self.dropped) and "hover" or "field", Theme:Outline(enabled, mOver or self.dropped))
+	if enabled and self.borderFunc and not (mOver or self.dropped) then
+		SetDrawColor(self.borderFunc())
+		DrawImage(nil, x + 1, y, width - 2, 1)
+		DrawImage(nil, x + 1, y + height - 1, width - 2, 1)
+		DrawImage(nil, x, y + 1, 1, height - 2)
+		DrawImage(nil, x + width - 1, y + 1, 1, height - 2)
 	end
-	DrawImage(nil, x, y, width, height)
+	Theme:Set(not enabled and "disabled" or (mOver or self.dropped) and "text" or "muted")
+	main:DrawArrow(x + width - height/2, y + height/2, height * 0.45, height * 0.3, "DOWN")
 	if self.dropped then
 		SetDrawLayer(nil, 5)
-		DrawImage(nil, x, dropY, self.droppedWidth, dropExtra)
-		SetDrawLayer(nil, 0)
-	end
-	if not enabled or self.dropped then
-		SetDrawColor(0, 0, 0)
-	elseif mOver then
-		SetDrawColor(0.33, 0.33, 0.33)
-	else
-		SetDrawColor(0, 0, 0)
-	end
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif mOver or self.dropped then
-		SetDrawColor(1, 1, 1)
-	else
-		SetDrawColor(0.5, 0.5, 0.5)
-	end
-	main:DrawArrow(x + width - height/2, y + height/2, height/2, height/2, "DOWN")
-	if self.dropped then
-		SetDrawLayer(nil, 5)
-		SetDrawColor(0, 0, 0)
-		DrawImage(nil, x + 1, dropY + 1, self.droppedWidth - 2, dropExtra - 2)
+		Theme:Box(x, dropY, self.droppedWidth, dropExtra, "panel", "lineHover")
 		SetDrawLayer(nil, 0)
 	end
 	if self.otherDragSource then
-		SetDrawColor(0, 1, 0, 0.25)
+		Theme:Set("drop", 0.25)
 		DrawImage(nil, x, y, width, height)
 	end
 
@@ -313,7 +290,7 @@ function DropDownClass:Draw(viewPort, noTooltip)
 		end
 		SetDrawColor(1, 1, 1)
 	else
-		SetDrawColor(0.66, 0.66, 0.66)
+		Theme:Set("muted")
 	end
 	-- draw selected label or search term
 	local selLabel = nil
@@ -333,7 +310,7 @@ function DropDownClass:Draw(viewPort, noTooltip)
 			selLabel = selItem
 		end
 	end
-	SetViewport(x + 2, y + 2, width - height, lineHeight)
+	SetViewport(x + 5, y + 2, width - height - 3, lineHeight)
 	DrawString(0, 0, "LEFT", lineHeight, "VAR", selLabel or "")
 	if selStrikethrough then
 		drawStrikethrough(selLabel, 0, lineHeight)
@@ -381,14 +358,14 @@ function DropDownClass:Draw(viewPort, noTooltip)
 				local y = (dropIndex - 1) * lineHeight - scrollBar.offset
 				-- highlight background if hovered
 				if index == self.hoverSel then
-					SetDrawColor(0.33, 0.33, 0.33)
+					Theme:Set("hover")
 					DrawImage(nil, 0, y, width - 4, lineHeight)
 				end
 				-- highlight font color if hovered or selected
 				if index == self.hoverSel or index == self.selIndex then
 					SetDrawColor(1, 1, 1)
 				else
-					SetDrawColor(0.66, 0.66, 0.66)
+					Theme:Set("muted")
 				end
 				-- draw actual item label with search match highlight if available
 				local label = nil
@@ -405,7 +382,7 @@ function DropDownClass:Draw(viewPort, noTooltip)
 					if index == self.hoverSel or index == self.selIndex then
 						SetDrawColor(1, 1, 1)
 					else
-						SetDrawColor(0.66, 0.66, 0.66)
+						Theme:Set("muted")
 					end
 				end
 				if detail ~= nil then

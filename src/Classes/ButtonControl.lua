@@ -44,24 +44,22 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	local enabled = self:IsEnabled()
 	local mOver = self:IsMouseOver()
 	local locked = self:GetProperty("locked")
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif mOver or locked then
-		SetDrawColor(1, 1, 1)
+	local pressed = self.clicked and mOver
+	if self.style == "TAB" then
+		-- Tabs sit flat on their bar; the selected one is underlined
+		if locked or (mOver and enabled) then
+			Theme:Set(locked and "raised" or "hover")
+			DrawImage(nil, x, y, width, height)
+		end
+		if locked then
+			Theme:Set("gilt")
+			DrawImage(nil, x, y + height - 2, width, 2)
+		end
+	elseif locked or (self.style == "PRIMARY" and enabled) then
+		Theme:Box(x, y, width, height, mOver and not locked and "hover" or "giltFill", "gilt")
 	else
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Box(x, y, width, height, not enabled and "panel" or pressed and "line" or mOver and "hover" or "raised", Theme:Outline(enabled, mOver))
 	end
-	DrawImage(nil, x, y, width, height)
-	if not enabled then
-		SetDrawColor(0, 0, 0)
-	elseif self.clicked and mOver then
-		SetDrawColor(0.5, 0.5, 0.5)
-	elseif mOver or locked then
-		SetDrawColor(0.33, 0.33, 0.33)
-	else
-		SetDrawColor(0, 0, 0)
-	end
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 	if self.image then
 		if enabled then
 			SetDrawColor(1, 1, 1)
@@ -69,15 +67,17 @@ function ButtonClass:Draw(viewPort, noTooltip)
 			SetDrawColor(0.33, 0.33, 0.33)
 		end
 		DrawImage(self.image, x + 2, y + 2, width - 4, height - 4)
-		if self.clicked and mOver then
+		if pressed then
 			SetDrawColor(1, 1, 1, 0.5)
 			DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 		end
 	end
-	if enabled then
-		SetDrawColor(1, 1, 1)
+	if not enabled then
+		Theme:Set("disabled")
+	elseif self.style == "TAB" and not locked and not mOver then
+		Theme:Set("muted")
 	else
-		SetDrawColor(0.33, 0.33, 0.33)
+		Theme:Set("text")
 	end
 	local label = self:GetProperty("label")
 	if label == "+" then
@@ -90,7 +90,9 @@ function ButtonClass:Draw(viewPort, noTooltip)
 		DrawImageQuad(nil, x + width * 0.7, y + height * 0.2, x + width * 0.8, y + height * 0.3, x + width * 0.3, y + height * 0.8, x + width * 0.2, y + height * 0.7)
 	else
 		local overSize = self.overSizeText or 0
-		DrawString(x + width / 2, y + 2 - overSize, "CENTER_X", height - 4 + overSize * 2, "VAR", label)
+		-- Text height can be fixed so that taller buttons get padding rather than larger text
+		local textHeight = self.textHeight or height - 4 + overSize * 2
+		DrawString(x + width / 2, y + math.floor((height - textHeight) / 2), "CENTER_X", textHeight, "VAR", label)
 	end
 	if mOver then
 		if not noTooltip or self.forceTooltip then

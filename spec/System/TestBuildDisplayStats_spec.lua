@@ -25,7 +25,7 @@ describe("Build display stats", function()
 	end)
 
 	local function getSidebarLine(label)
-		local suffix = label .. ":"
+		local suffix = label
 		for _, stat in ipairs(build.controls.statBox.list) do
 			if stat[1] and stat[1]:sub(-#suffix) == suffix then
 				return stat

@@ -247,29 +247,14 @@ function EditClass:Draw(viewPort, noTooltip)
 	local width, height = self:GetSize()
 	local enabled = self:IsEnabled()
 	local mOver = self:IsMouseOver()
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif mOver then
-		SetDrawColor(1, 1, 1)
-	elseif self.borderFunc then
-		local r, g, b = self.borderFunc()
-		SetDrawColor(r, g, b)
-	else
-		SetDrawColor(0.5, 0.5, 0.5)
+	Theme:Box(x, y, width, height, not enabled and "panel" or (self.hasFocus or mOver) and "bar" or "field", self.hasFocus and "gilt" or Theme:Outline(enabled, mOver))
+	if enabled and self.borderFunc and not (self.hasFocus or mOver) then
+		SetDrawColor(self.borderFunc())
+		DrawImage(nil, x + 1, y, width - 2, 1)
+		DrawImage(nil, x + 1, y + height - 1, width - 2, 1)
+		DrawImage(nil, x, y + 1, 1, height - 2)
+		DrawImage(nil, x + width - 1, y + 1, 1, height - 2)
 	end
-	DrawImage(nil, x, y, width, height)
-	if not enabled then
-		SetDrawColor(0, 0, 0)
-	elseif self.hasFocus or mOver then
-		if self.lineHeight then
-			SetDrawColor(0.1, 0.1, 0.1)
-		else
-			SetDrawColor(0.15, 0.15, 0.15)
-		end
-	else
-		SetDrawColor(0, 0, 0)
-	end
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 	local textX = x + 2
 	local textY = y + 2
 	local textHeight = self.lineHeight or (height - 4)

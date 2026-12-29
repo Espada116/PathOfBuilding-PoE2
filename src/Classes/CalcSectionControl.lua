@@ -249,10 +249,7 @@ function CalcSectionClass:Draw(viewPort, noTooltip)
 	local actor = self.calcsTab.input.showMinion and self.calcsTab.calcsEnv.minion or self.calcsTab.calcsEnv.player
 	-- Draw border and background
 	SetDrawLayer(nil, -10)
-	SetDrawColor(self.colour)
-	DrawImage(nil, x, y, width, height)
-	SetDrawColor(0.10, 0.10, 0.10)
-	DrawImage(nil, x + 2, y + 2, width - 4, height - 4)
+	Theme:Box(x, y, width, height, "panel", "lineSoft")
 
 	self:DrawContent(x, y, width, actor, viewPort, false, noTooltip)
 end
@@ -464,7 +461,7 @@ function CalcSectionClass:DrawOverlay(viewPort, inputEvents)
 	DrawImage(nil, x + overlayWidth - 1, y, 1, totalHeight)
 
 	-- Draw header
-	SetDrawColor(0.18, 0.18, 0.18)
+	Theme:Set("raised")
 	DrawImage(nil, x + 1, y + 1, overlayWidth - 2, 22)
 	SetDrawColor(1, 1, 1)
 	local cbx = x + overlayWidth - 16
@@ -519,16 +516,16 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 	local enabled = isOverlay and (actor and self.calcsTab:CheckFlag(self)) or self.enabled
 
 	for i, subSec in ipairs(self.subSection) do
-		-- Top border
-		SetDrawColor(self.colour)
-		DrawImage(nil, drawX + 2, lineY, drawWidth - 4, 2)
+		-- Header, marked with the colour of the section
+		Theme:Set("raised")
+		DrawImage(nil, drawX + 1, lineY + 1, drawWidth - 2, 21)
 
 		-- Label
 		if not enabled then
-			local lx = isOverlay and drawX + 4 or drawX + 3
+			local lx = drawX + 6
 			DrawString(lx, lineY + 3, "LEFT", 16, "VAR BOLD", "^8"..(subSec.label or ""))
 		else
-			local lx = isOverlay and drawX + 4 or drawX + 3
+			local lx = drawX + 6
 			local textColor = "^7"
 			if not isOverlay and (self.calcsTab:SearchMatch(subSec.label) or subSec.collapsed and self:HasCollapsedSearchMatch(i)) then
 				textColor = colorCodes.HIGHLIGHT
@@ -540,9 +537,8 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 			end
 		end
 
-		-- Bottom border
 		SetDrawColor(self.colour)
-		DrawImage(nil, drawX + 2, lineY + 20, drawWidth - 4, 2)
+		DrawImage(nil, drawX + 1, lineY + 20, drawWidth - 2, 2)
 
 		-- Toggle
 		if isOverlay then
@@ -571,7 +567,7 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 					if not isOverlay then
 						local textColor = rowData.color or "^7"
 						if rowData.label then
-							SetDrawColor(rowData.bgCol or "^0")
+							Theme:SetOr(rowData.bgCol, "field")
 							DrawImage(nil, drawX + 2, lineY + 2, 130, 18)
 							if self.calcsTab:SearchMatch(rowData.label) then
 								textColor = colorCodes.HIGHLIGHT
@@ -587,8 +583,8 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 						local cellY = isOverlay and lineY + 2 or colData.y
 						local cellH = colData.height or 18
 
-						SetDrawColor(self.colour)
-						DrawImage(nil, cellX, lineY + 2, 2, cellH)
+						Theme:Set("lineSoft")
+						DrawImage(nil, cellX, lineY + 2, 1, cellH)
 
 						if colData.format and (isOverlay or self.calcsTab:CheckFlag(colData)) then
 							if (isOverlay and actor and self.calcsTab:CheckFlag(colData)) or not isOverlay then
@@ -601,12 +597,12 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 								end
 
 								if not isOverlay and self.calcsTab.displayData == colData then
-									SetDrawColor(0.25, 1, 0.25)
-									DrawImage(nil, cellX + 2, cellY, cellW - 2, cellH)
-									SetDrawColor(rowData.bgCol or "^0")
+									Theme:Set("gilt")
+									DrawImage(nil, cellX + 1, cellY, cellW - 2, cellH)
+									Theme:SetOr(rowData.bgCol, "field")
 									DrawImage(nil, cellX + 3, cellY + 1, cellW - 4, cellH - 2)
 								else
-									SetDrawColor(rowData.bgCol or "^0")
+									Theme:SetOr(rowData.bgCol, "field")
 									DrawImage(nil, cellX + 2, lineY + 2, cellW - 2, 18)
 								end
 

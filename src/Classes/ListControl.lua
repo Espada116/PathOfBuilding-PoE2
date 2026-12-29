@@ -193,23 +193,15 @@ function ListClass:Draw(viewPort, noTooltip)
 		DrawString(x + self.labelPositionOffset[1], y - 20 + self.labelPositionOffset[2], "LEFT", 16, self.font, label)
 	end
 	if self.otherDragSource and not self.CanDragToValue then
-		SetDrawColor(0.2, 0.6, 0.2)
-	elseif self.hasFocus then
-		SetDrawColor(1, 1, 1)
+		Theme:Box(x, y, width, height, "dropFill", "drop")
 	else
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Box(x, y, width, height, "field", self.hasFocus and "line" or "lineSoft")
 	end
-	DrawImage(nil, x, y, width, height)
-	if self.otherDragSource and not self.CanDragToValue then
-		SetDrawColor(0, 0.05, 0)
-	else
-		SetDrawColor(0, 0, 0)
-	end
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 	self:DrawControls(viewPort, (noTooltip and not self.forceTooltip) and self)
 
+	local textInset = 4
 	SetViewport(x + 2, y + 2,  self.scroll and width - 20 or width, height - 4 - (self.scroll and self.scrollH and 16 or 0))
-	local textOffsetY = self.showRowSeparators and 2 or 0
+	local textOffsetY = self.rowPadding or self.showRowSeparators and 2 or 0
 	local textHeight = rowHeight - textOffsetY * 2
 	local ttIndex, ttValue, ttX, ttY, ttWidth
 	local minIndex = m_floor(scrollOffsetV / rowHeight + 1)
@@ -226,7 +218,7 @@ function ListClass:Draw(viewPort, noTooltip)
 			local value = list[index]
 			local text = self:GetRowValue(colIndex, index, value)
 			local icon = self.GetRowIcon and self:GetRowIcon(colIndex, index, value)
-			local textX = (icon or self.reserveIconSpace) and 18 or 0
+			local textX = (icon or self.reserveIconSpace) and 18 + textInset or textInset
 			local textWidth = DrawStringWidth(textHeight, colFont, text)
 			if textWidth > colWidth - textX - 2 then
 				local clipIndex = DrawStringCursorIndex(textHeight, colFont, text, colWidth - textX - clipWidth - 2, 0)
@@ -242,73 +234,48 @@ function ListClass:Draw(viewPort, noTooltip)
 					ttWidth = m_max(textX + textWidth + 8, relX - colOffset)
 				end
 			end
-			if self.showRowSeparators then
-				if self.hasFocus and value == self.selValue then
-					SetDrawColor(1, 1, 1)
-				elseif value == ttValue then
-					SetDrawColor(0.8, 0.8, 0.8)
-				else
-					SetDrawColor(0.5, 0.5, 0.5)
-				end
+			local isDropTarget = self.otherDragSource and self.CanDragToValue and self:CanDragToValue(index, value, self.otherDragSource)
+			local rowFill
+			if isDropTarget and (self.showRowSeparators or value == ttValue) then
+				rowFill = "dropFill"
+			elseif value == self.selValue then
+				rowFill = "giltFill"
+			elseif value == ttValue then
+				rowFill = "raised"
+			elseif self.showRowSeparators and index % 2 == 0 then
+				rowFill = "panel"
+			end
+			if rowFill then
+				Theme:Set(rowFill)
 				DrawImage(nil, colOffset, lineY, not self.scroll and colWidth - 4 or colWidth, rowHeight)
-				if (value == self.selValue or value == ttValue) then
-					SetDrawColor(0.33, 0.33, 0.33)
-				elseif self.otherDragSource and self.CanDragToValue and self:CanDragToValue(index, value, self.otherDragSource) then
-					SetDrawColor(0, 0.2, 0)
-				elseif index % 2 == 0 then
-					SetDrawColor(0.05, 0.05, 0.05)
-				else
-					SetDrawColor(0, 0, 0)
-				end
-				DrawImage(nil, colOffset, lineY + 1, not self.scroll and colWidth - 4 or colWidth, rowHeight - 2)
-			elseif value == self.selValue or value == ttValue then
-				if self.hasFocus and value == self.selValue then
-					SetDrawColor(1, 1, 1)
-				elseif value == ttValue then
-					SetDrawColor(0.8, 0.8, 0.8)
-				else
-					SetDrawColor(0.5, 0.5, 0.5)
-				end
-				DrawImage(nil, colOffset, lineY, not self.scroll and colWidth - 4 or colWidth, rowHeight)
-				if self.otherDragSource and self.CanDragToValue and self:CanDragToValue(index, value, self.otherDragSource) then
-					SetDrawColor(0, 0.2, 0)
-				else
-					SetDrawColor(0.15, 0.15, 0.15)
-				end
-				DrawImage(nil, colOffset, lineY + 1, not self.scroll and colWidth - 4 or colWidth, rowHeight - 2)
 			end
 			if not self.SetHighlightColor or not self:SetHighlightColor(index, value) then
 				SetDrawColor(1, 1, 1)
 			end
 			-- TODO: handle icon size properly, for now assume they are 16x16
 			if icon then
-				DrawImage(icon, colOffset, lineY, 16, 16)
+				DrawImage(icon, colOffset + 2, lineY, 16, 16)
 			end
 			DrawString(colOffset + textX, lineY + textOffsetY, "LEFT", textHeight, colFont, text)
 		end
 		if self.colLabels then
 			local mOver = relX >= colOffset and relX <= colOffset + colWidth and relY >= 0 and relY <= 18
 			if mOver and self:GetColumnProperty(column, "sortable") then
-				SetDrawColor(1, 1, 1)
-				DrawImage(nil, colOffset, 1, colWidth, 18)
-				SetDrawColor(0.33, 0.33, 0.33)
-				DrawImage(nil, colOffset + 1, 2, colWidth - 2, 16)
+				Theme:Set("hover")
 			else
-				SetDrawColor(0.5, 0.5, 0.5)
-				DrawImage(nil, colOffset, 1, colWidth, 18)
-				SetDrawColor(0.15, 0.15, 0.15)
-				DrawImage(nil, colOffset + 1, 2, colWidth - 2, 16)
+				Theme:Set("raised")
 			end
+			DrawImage(nil, colOffset, 0, colWidth - 1, 18)
 			local label = self:GetColumnProperty(column, "label")
 			if label and #label > 0 then
-				SetDrawColor(1, 1, 1)
-				DrawString(colOffset + colWidth/2, 4, "CENTER_X", 12, "VAR", label)
+				Theme:Set("muted")
+				DrawString(colOffset + colWidth/2, 3, "CENTER_X", 12, "VAR", label)
 			end
 		end
 	end
 	if #self.list == 0 and self.defaultText then
-		SetDrawColor(1, 1, 1)
-		DrawString(2, 2, "LEFT", 14, self.font, self.defaultText)
+		Theme:Set("muted")
+		DrawString(6, 6, "LEFT", 14, self.font, self.defaultText)
 	end
 	if self.selDragIndex then
 		local lineY = rowHeight * (self.selDragIndex - 1) - scrollOffsetV

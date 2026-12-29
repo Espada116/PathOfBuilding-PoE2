@@ -609,7 +609,7 @@ function CalcBreakdownClass:DrawBreakdownTable(viewPort, x, y, section)
 			col.x = colX
 			if index > 1 then
 				-- Skip the separator for the first column
-				SetDrawColor(0.5, 0.5, 0.5)
+				Theme:Set("line")
 				DrawImage(nil, colX - 2, y, 1, section.height - (section.label and 16 or 0) - (section.footer and 12 or 0))
 			end
 			SetDrawColor(1, 1, 1)
@@ -620,7 +620,7 @@ function CalcBreakdownClass:DrawBreakdownTable(viewPort, x, y, section)
 	local rowY = y + 20
 	for _, row in ipairs(section.rowList) do
 		-- Draw row separator
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Set("line")
 		DrawImage(nil, x + 2, rowY - 1, section.width - 4, 1)
 		for _, col in ipairs(section.colList) do
 			if col.width and row[col.key] then
@@ -683,7 +683,7 @@ end
 function CalcBreakdownClass:DrawRadiusVisual(x, y, width, height, radius)
 	SetDrawColor(0.75, 0.75, 0.75)
 	DrawImage(self.rangeGuide, x, y, width, height)
-	--SetDrawColor(0, 0, 0)
+	--Theme:Set("field")
 	--DrawImage(nil, x, y, width, height)
 	--[[SetDrawColor(0.5, 0.5, 0.75)
 	for r = 10, 130, 20 do

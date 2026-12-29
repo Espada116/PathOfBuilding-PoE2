@@ -73,10 +73,7 @@ end
 function PathClass:Draw(viewPort)
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
-	SetDrawColor(0.5, 0.5, 0.5)
-	DrawImage(nil, x, y, width, height)
-	SetDrawColor(0, 0, 0)
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
+	Theme:Box(x, y, width, height, "bar", "lineSoft")
 	self:DrawControls(viewPort)
 	for index, folder in ipairs(self.folderList) do
 		local buttonX, buttonY = folder.button:GetPos()

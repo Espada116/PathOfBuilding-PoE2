@@ -44,28 +44,28 @@ function DraggerClass:Draw(viewPort, noTooltip)
 	local locked = self:GetProperty("locked")
 
 	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
+		Theme:Set("hover")
 	elseif mOver or locked then
 		SetDrawColor(1, 1, 1)
 	else
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Set("line")
 	end
 	DrawImage(nil, x, y, width, height)
 	if not enabled then
-		SetDrawColor(0, 0, 0)
+		Theme:Set("field")
 	elseif self.clicked and mOver then
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Set("line")
 	elseif mOver or locked then
-		SetDrawColor(0.33, 0.33, 0.33)
+		Theme:Set("hover")
 	else
-		SetDrawColor(0, 0, 0)
+		Theme:Set("field")
 	end
 	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 	if self.image then
 		if enabled then
 			SetDrawColor(1, 1, 1)
 		else
-			SetDrawColor(0.33, 0.33, 0.33)
+			Theme:Set("hover")
 		end
 		DrawImage(self.image, x + 2, y + 2, width - 4, height - 4)
 		if self.clicked and mOver then
@@ -74,11 +74,11 @@ function DraggerClass:Draw(viewPort, noTooltip)
 		end
 	end
 	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
+		Theme:Set("hover")
 	elseif mOver or locked or self.dragging then
 		SetDrawColor(1, 1, 1)
 	else
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Set("line")
 	end
 	local label = self:GetProperty("label")
 	if label == "+" then

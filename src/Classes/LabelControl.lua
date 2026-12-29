@@ -13,12 +13,13 @@ function LabelClass:LabelControl(anchor, rect, label)
 	self:Control(anchor, rect)
 	self.label = label
 	self.width = function()
-		return DrawStringWidth(self:GetProperty("height"), "VAR", self:GetProperty("label"))
+		return DrawStringWidth(self:GetProperty("height"), self.font or "VAR", self:GetProperty("label"))
 	end
 	return self
 end
 
 function LabelClass:Draw()
 	local x, y = self:GetPos()
-	DrawString(x, y, "LEFT", self:GetProperty("height"), "VAR", self:GetProperty("label"))
+	Theme:Set("text")
+	DrawString(x, y, "LEFT", self:GetProperty("height"), self.font or "VAR", self:GetProperty("label"))
 end

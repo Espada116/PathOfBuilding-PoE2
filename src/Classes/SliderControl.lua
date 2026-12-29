@@ -88,19 +88,10 @@ function SliderClass:Draw(viewPort)
 		self:SetValFromKnobX((cursorX - self.dragCX) + self.dragKnobX)
 	end
 	local mOver, mOverComp = self:IsMouseOver()
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif self.dragging or mOver then
-		SetDrawColor(1, 1, 1)
-	else
-		SetDrawColor(0.5, 0.5, 0.5)
-	end
-	DrawImage(nil, x, y, width, height)
-	SetDrawColor(0, 0, 0)
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
+	Theme:Box(x, y, width, height, "field", Theme:Outline(enabled, self.dragging or mOver))
 	if enabled then
 		if self.divCount then
-			SetDrawColor(0.33, 0.33, 0.33)
+			Theme:Set("line")
 			for d = 0, knobTravel + 0.5, knobTravel / self.divCount do
 				DrawImage(nil, x + self.knobSize/2 + d, y + 1, 2, height - 2)
 			end
@@ -108,7 +99,7 @@ function SliderClass:Draw(viewPort)
 		if self.dragging or mOverComp == "KNOB" then
 			SetDrawColor(1, 1, 1)
 		else
-			SetDrawColor(0.5, 0.5, 0.5)
+			Theme:Set("gilt")
 		end
 		local knobX = self:GetKnobXForVal()
 		if self.divCount then

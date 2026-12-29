@@ -1023,7 +1023,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 	end
 
 	-- Draw the nodes
-	local halfGray = "^x808080"
+	local halfGray = "^xB0B0B0"
 	for nodeId, node in pairs(spec.nodes) do
 		if node.variantRequirement and not spec:IsNodeVariantVisible(node) then
 			goto continueNode

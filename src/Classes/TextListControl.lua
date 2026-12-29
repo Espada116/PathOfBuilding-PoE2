@@ -36,29 +36,29 @@ function TextListClass:Draw(viewPort)
 		contentHeight = contentHeight + lineInfo.height
 	end
 	scrollBar:SetContentDimension(contentHeight, height - 4)
-	SetDrawColor(0.66, 0.66, 0.66)
-	DrawImage(nil, x, y, width, height)
-	SetDrawColor(0.05, 0.05, 0.05)
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
+	if self.style ~= "PLAIN" then
+		Theme:Box(x, y, width, height, "field", "lineSoft")
+	end
 	self:DrawControls(viewPort)
 	SetViewport(x + 2, y + 2, width - 20, height - 4)
 	for colIndex, colInfo in pairs(self.columns) do
 		local lineY = -scrollBar.offset
 		for _, lineInfo in ipairs(self.list) do
+			if lineInfo.section and colIndex == 1 then
+				DrawString(4, lineY + 9, "LEFT", 16, "FONTIN SC", Theme.giltCode..lineInfo.section)
+				Theme:Set("lineSoft")
+				DrawImage(nil, 12 + DrawStringWidth(16, "FONTIN SC", lineInfo.section), lineY + 18, width, 1)
+			end
 			if lineInfo[colIndex] then
+				local textHeight = lineInfo.textHeight or lineInfo.height
+				-- Rows that open a breakdown light up under the cursor
+				if colIndex == 1 and lineInfo.breakdown and self.hoveredLine and self.hoveredLine.line == lineInfo then
+					Theme:Set("hover")
+					DrawImage(nil, 0, lineY, width - 20, lineInfo.height)
+				end
 				local textX = lineInfo.x or colInfo.x
 				local align = lineInfo.align or colInfo.align
-				DrawString(textX, lineY, align, lineInfo.height, lineInfo.font or "VAR", lineInfo[colIndex])
-				if lineInfo.underline and lineInfo.underline[colIndex] then
-					local width = DrawStringWidth(lineInfo.height, "VAR", StripEscapes(lineInfo[colIndex]))
-					-- note: not fully handled. this is currently only used for
-					-- the side bar stats
-					if align == "RIGHT_X" then
-						textX = textX - width
-					end
-					SetDrawColor(0.5, 0.5, 0.5)
-					DrawImage(nil, textX, lineY + lineInfo.height, width, 1)
-				end
+				DrawString(textX, lineY + (lineInfo.height - textHeight) / 2, align, textHeight, lineInfo.font or "VAR", lineInfo[colIndex])
 			end
 			lineY = lineY + lineInfo.height
 		end

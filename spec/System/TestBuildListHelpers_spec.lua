@@ -96,7 +96,7 @@ describe("BuildListHelpers", function()
 		assert.are.same(scansAfterIndex, searchCount)
 		assert.are.same(1, #listMode.list)
 		assert.are.same("Nested.xml", listMode.list[1].fileName)
-		assert.are.same("(e.g. class:invoker myfilename)", listMode.controls.searchText.placeholder)
+		assert.are.same("by name, or by class with class:invoker", listMode.controls.searchText.placeholder)
 		assert.are.same("Builds/League/Nested[2].xml", listMode:GetDestName("League/", "Nested.xml"))
 		local opensBeforeReturn = fileOpenCount
 

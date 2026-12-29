@@ -42,29 +42,19 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 	local size = self.width
 	local enabled = self:IsEnabled()
 	local mOver = self:IsMouseOver()
-	if not enabled then
-		SetDrawColor(0.33, 0.33, 0.33)
-	elseif mOver then
-		SetDrawColor(1, 1, 1)
-	elseif self.borderFunc then
-		local r, g, b = self.borderFunc()
-		SetDrawColor(r, g, b)
-	elseif self.checkImage and self.state then
-		SetDrawColor(0.75, 0.75, 0.75)
-	else
-		SetDrawColor(0.5, 0.5, 0.5)
+	local ticked = self.state and not self.checkImage
+	Theme:Box(x, y, size, size, not enabled and "panel" or mOver and "hover" or ticked and "giltFill" or "field", Theme:Outline(enabled, mOver))
+	if enabled and not mOver and (ticked or self.borderFunc) then
+		if self.borderFunc then
+			SetDrawColor(self.borderFunc())
+		else
+			Theme:Set("gilt")
+		end
+		DrawImage(nil, x + 1, y, size - 2, 1)
+		DrawImage(nil, x + 1, y + size - 1, size - 2, 1)
+		DrawImage(nil, x, y + 1, 1, size - 2)
+		DrawImage(nil, x + size - 1, y + 1, 1, size - 2)
 	end
-	DrawImage(nil, x, y, size, size)
-	if not enabled then
-		SetDrawColor(0, 0, 0)
-	elseif self.clicked and mOver then
-		SetDrawColor(0.5, 0.5, 0.5)
-	elseif mOver then
-		SetDrawColor(0.33, 0.33, 0.33)
-	else
-		SetDrawColor(0, 0, 0)
-	end
-	DrawImage(nil, x + 1, y + 1, size - 2, size - 2)
 	if self.checkImage then
 		if self.state then
 			if not enabled then
@@ -80,20 +70,14 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 		DrawImage(self.checkImage.handle, x + 1, y + 1, size - 2, size - 2, unpack(self.checkImage))
 	else
 		if self.state then
-			if not enabled then
-				SetDrawColor(0.33, 0.33, 0.33)
-			elseif mOver then
-				SetDrawColor(1, 1, 1)
-			else
-				SetDrawColor(0.75, 0.75, 0.75)
-			end
+			Theme:Set(enabled and "gilt" or "disabled")
 			main:DrawCheckMark(x + size/2, y + size/2, size * 0.8)
 		end
 	end
 	if enabled then
 		SetDrawColor(1, 1, 1)
 	else
-		SetDrawColor(0.33, 0.33, 0.33)
+		Theme:Set("disabled")
 	end
 	local label = self:GetProperty("label")
 	if label then

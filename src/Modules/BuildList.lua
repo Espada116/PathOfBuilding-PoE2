@@ -45,36 +45,48 @@ function listMode:Init(selBuildName, subPath)
 	self.subPath = subPath or ""
 	self.list = { }
 
-	self.controls.new = new("ButtonControl"):ButtonControl({ "TOP", self.anchor, "TOP" }, { -259, 0, 60, 20 }, "New", function()
+	-- Everything lines up with the edges of the list
+	local function listLeft()
+		return -math.floor(self.controls.buildList:GetProperty("width") / 2)
+	end
+	self.controls.title = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchor, "TOP" }, { listLeft, 14, 0, 28 }, "Your builds")
+	self.controls.title.font = "FONTIN SC"
+	self.controls.new = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchor, "TOP" }, { listLeft, 54, 96, 24 }, "New build", function()
 		main:SetMode("BUILD", false, "Unnamed build")
 	end)
-	self.controls.newFolder = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.new, "RIGHT" }, { 8, 0, 90, 20 }, "New Folder", function()
+	self.controls.new.style = "PRIMARY"
+	self.controls.new.tooltipText = "Start a new build (Ctrl+N)"
+	self.controls.newFolder = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.new, "RIGHT" }, { 6, 0, 90, 24 }, "New folder", function()
 		self.controls.buildList:NewFolder()
 	end)
-	self.controls.open = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.newFolder, "RIGHT" }, { 8, 0, 60, 20 }, "Open", function()
+	-- These act on the selected build or folder
+	self.controls.open = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.newFolder, "RIGHT" }, { 24, 0, 60, 24 }, "Open", function()
 		self.controls.buildList:LoadBuild(self.controls.buildList.selValue)
 	end)
 	self.controls.open.enabled = function() return self.controls.buildList.selValue ~= nil end
-	self.controls.copy = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.open, "RIGHT" }, { 8, 0, 60, 20 }, "Copy", function()
+	self.controls.copy = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.open, "RIGHT" }, { 6, 0, 60, 24 }, "Copy", function()
 		self.controls.buildList:RenameBuild(self.controls.buildList.selValue, true)
 	end)
 	self.controls.copy.enabled = function() return self.controls.buildList.selValue ~= nil end
-	self.controls.rename = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.copy, "RIGHT" }, { 8, 0, 60, 20 }, "Rename", function()
+	self.controls.rename = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.copy, "RIGHT" }, { 6, 0, 70, 24 }, "Rename", function()
 		self.controls.buildList:RenameBuild(self.controls.buildList.selValue)
 	end)
 	self.controls.rename.enabled = function() return self.controls.buildList.selValue ~= nil end
-	self.controls.delete = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.rename, "RIGHT" }, { 8, 0, 60, 20 }, "Delete", function()
+	self.controls.delete = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.rename, "RIGHT" }, { 6, 0, 60, 24 }, "Delete", function()
 		self.controls.buildList:DeleteBuild(self.controls.buildList.selValue)
 	end)
 	self.controls.delete.enabled = function() return self.controls.buildList.selValue ~= nil end
-	self.controls.sort = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.delete, "RIGHT" }, { 8, 0, 140, 20 }, buildSortDropList, function(index, value)
+	for _, name in ipairs({ "new", "newFolder", "open", "copy", "rename", "delete" }) do
+		self.controls[name].textHeight = 16
+	end
+	self.controls.sort = new("DropDownControl"):DropDownControl({ "TOPRIGHT", self.anchor, "TOP" }, { function() return -listLeft() end, 56, 160, 20 }, buildSortDropList, function(index, value)
 		main.buildSortMode = value.sortMode
 		self:SortList()
 	end)
 	self.controls.sort:SelByValue(main.buildSortMode, "sortMode")
-	self.controls.buildList = new("BuildListControl"):BuildListControl({ "TOP", self.anchor, "TOP" }, { 0, 75, 900, 0 }, self)
+	self.controls.buildList = new("BuildListControl"):BuildListControl({ "TOP", self.anchor, "TOP" }, { 0, 140, 900, 0 }, self)
 	self.controls.buildList.height = function()
-		return main.screenH - 80
+		return main.screenH - 152
 	end
 	local buildListWidth = function ()
 		--if main.showPublicBuilds then
@@ -102,11 +114,11 @@ function listMode:Init(selBuildName, subPath)
 		self.controls.ExtBuildList = self:getPublicBuilds()
 	end
 
-	self.controls.searchText = new("EditControl"):EditControl({ "TOP", self.anchor, "TOP" }, { 0, 25, 640, 20 }, self.filterBuildList, "Search", "%c%(%)", 100, function(buf)
+	self.controls.searchText = new("EditControl"):EditControl({ "TOP", self.anchor, "TOP" }, { 0, 86, 640, 22 }, self.filterBuildList, "Search", "%c%(%)", 100, function(buf)
 		main.filterBuildList = buf
 		self:FilterBuildList()
 	end, nil, nil, true)
-	self.controls.searchText:SetPlaceholder("(e.g. class:invoker myfilename)")
+	self.controls.searchText:SetPlaceholder("by name, or by class with class:invoker")
 	self.controls.searchText.width = buildListWidth
 	self.controls.searchText.x = buildListOffset
 

@@ -260,11 +260,11 @@ function ExtBuildListControlClass:Draw(viewPort, noTooltip)
 	local width, height = self:GetSize()
 
 	-- drawing area
-	-- SetDrawColor(0.5, 0.5, 0.5)
+	-- Theme:Set("line")
 	SetDrawColor(1, 1, 1)
 	DrawImage(nil, x, y, width, height)
 	-- borders
-	SetDrawColor(0, 0, 0)
+	Theme:Set("field")
 	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
 	SetDrawColor(1, 1, 1)
 
@@ -291,7 +291,7 @@ function ExtBuildListControlClass:Draw(viewPort, noTooltip)
 
 	local function addSeparator(y, fillH)
 		y = y + 4
-		SetDrawColor(0.5, 0.5, 0.5)
+		Theme:Set("line")
 		self:DrawImage(nil, x - 9, y, self.width() - (y > fillH and 2 or 115), 1)
 		y = y + 8
 		SetDrawColor(1, 1, 1)
@@ -306,7 +306,7 @@ function ExtBuildListControlClass:Draw(viewPort, noTooltip)
 			if build.ascendancy or build.class then
 				image = self:GetAscendancyImageHandle(build.ascendancy or build.class)
 				if image then
-					SetDrawColor(0.5, 0.5, 0.5)
+					Theme:Set("line")
 					self:DrawImage(nil, x + self.width() - 115, currentHeight - 1, 82, 82)
 					SetDrawColor(1, 1, 1)
 					self:DrawImage(image, x + self.width() - 114, currentHeight, 80, 80)
@@ -345,7 +345,7 @@ function ExtBuildListControlClass:Draw(viewPort, noTooltip)
 			if build.version then
 				local authorWidth = build.author and DrawStringWidth(14, self.font, s_format('%s', build.author)) or 0
 				self:DrawString(x + authorWidth + 20, currentHeight, "LEFT", 14, self.font, s_format('%s', build.version))
-				SetDrawColor(0.5, 0.5, 0.5)
+				Theme:Set("line")
 				if authorWidth then
 					self:DrawImage(nil, x + authorWidth + 10, currentHeight - 7, 1, 28)
 					self:DrawImage(nil, x + authorWidth + DrawStringWidth(14, self.font, build.version) + 30, currentHeight - 7, 1, 28)
@@ -380,11 +380,11 @@ function ExtBuildListControlClass:Draw(viewPort, noTooltip)
 			local ehpWidth = DrawStringWidth(14, self.font, ehpText)
 			if (dpsWidth + lifeWidth + ehpWidth < self.width() - 30) then
 				self:DrawString(x, currentHeight, "LEFT", 14, self.font, dpsText)
-				SetDrawColor(0.5, 0.5, 0.5)
+				Theme:Set("line")
 				self:DrawImage(nil, x + dpsWidth + 10, currentHeight - 7, 1, 28)
 				SetDrawColor(1, 1, 1)
 				self:DrawString(x + dpsWidth + 20, currentHeight, "LEFT", 14, self.font, lifeText)
-				SetDrawColor(0.5, 0.5, 0.5)
+				Theme:Set("line")
 				self:DrawImage(nil, x + dpsWidth + lifeWidth + 30, currentHeight - 7, 1, 28)
 				self:DrawImage(nil, x + dpsWidth + lifeWidth + ehpWidth + 50, currentHeight - 7, 1, 28)
 				SetDrawColor(1, 1, 1)

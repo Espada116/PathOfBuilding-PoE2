@@ -14,13 +14,14 @@ local BuildListClass = newClass("BuildListControl", "ListControl")
 ---@param rect Rect?
 ---@param listMode any
 function BuildListClass:BuildListControl(anchor, rect, listMode)
-	self:ListControl(anchor, rect, 20, "VERTICAL", false, listMode.list)
+	self:ListControl(anchor, rect, 28, "VERTICAL", false, listMode.list)
 	self.listMode = listMode
 	self.colList = { 
 		{ width = function() return self:GetProperty("width") - 172 end }, 
 		{ },
 	}
 	self.showRowSeparators = true
+	self.rowPadding = 6
 	self.controls.path = new("PathControl"):PathControl({ "BOTTOM", self, "TOP" }, { 0, -2, self.width, 24 }, main.buildPath, listMode.subPath, function(subPath)
 		listMode.subPath = subPath
 		listMode:BuildList()
@@ -201,7 +202,7 @@ function BuildListClass:GetRowValue(column, index, build)
 			end
 		end
 		if build.folderName then
-			label = ">> " .. subPathPrefix .. build.folderName
+			label = Theme.giltCode .. "> " .. subPathPrefix .. build.folderName
 		else
 			label = subPathPrefix .. (build.buildName or "?")
 		end

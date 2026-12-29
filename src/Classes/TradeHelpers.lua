@@ -433,16 +433,16 @@ function M.drawCopyButtons(cursorX, cursorY, btnStartX, btnY, slotMissing, copyB
 		if hover then
 			SetDrawColor(1, 1, 1)
 		else
-			SetDrawColor(0.5, 0.5, 0.5)
+			Theme:Set("line")
 		end
 		DrawImage(nil, x, btnY, w, btnH)
 		-- Inner fill
 		if pressed then
-			SetDrawColor(0.5, 0.5, 0.5)
+			Theme:Set("line")
 		elseif hover then
-			SetDrawColor(0.33, 0.33, 0.33)
+			Theme:Set("hover")
 		else
-			SetDrawColor(0, 0, 0)
+			Theme:Set("field")
 		end
 		DrawImage(nil, x + 1, btnY + 1, w - 2, btnH - 2)
 		-- Label
@@ -545,7 +545,7 @@ function M.drawCompactSlotRow(drawY, slotLabel, pItem, cItem,
 	local pBorderGray = pHover and 0.5 or 0.33
 	SetDrawColor(pBorderGray, pBorderGray, pBorderGray)
 	DrawImage(nil, pBoxX, drawY, pBoxW, ITEM_BOX_H)
-	SetDrawColor(0.05, 0.05, 0.05)
+	Theme:Set("bar")
 	DrawImage(nil, pBoxX + 1, drawY + 1, pBoxW - 2, ITEM_BOX_H - 2)
 	SetDrawColor(1, 1, 1)
 	DrawString(pBoxX + 4, drawY + 2, "LEFT", 16, "VAR", fitItemName(pColor, pName, pBoxW - 8))
@@ -557,7 +557,7 @@ function M.drawCompactSlotRow(drawY, slotLabel, pItem, cItem,
 	local cBorderGray = cHover and 0.5 or 0.33
 	SetDrawColor(cBorderGray, cBorderGray, cBorderGray)
 	DrawImage(nil, cBoxX, drawY, cBoxW, ITEM_BOX_H)
-	SetDrawColor(0.05, 0.05, 0.05)
+	Theme:Set("bar")
 	DrawImage(nil, cBoxX + 1, drawY + 1, cBoxW - 2, ITEM_BOX_H - 2)
 	SetDrawColor(1, 1, 1)
 	DrawString(cBoxX + 4, drawY + 2, "LEFT", 16, "VAR", fitItemName(cColor, cName, cBoxW - 8))

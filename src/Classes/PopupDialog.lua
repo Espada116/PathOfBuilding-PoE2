@@ -43,21 +43,14 @@ end
 function PopupDialogClass:Draw(viewPort)
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
-	-- Draw dialog background
-	SetDrawColor(0.8, 0.8, 0.8)
-	DrawImage(nil, x, y, width, height)
-	SetDrawColor(0.1, 0.1, 0.1)
-	DrawImage(nil, x + 2, y + 2, width - 4, height - 4)
-	-- Draw dialog title box
-	local title = self:GetProperty("title")
-	local titleWidth = DrawStringWidth(16, "VAR", title)
-	local titleX = x + m_floor((width - titleWidth - 8) / 2)
-	SetDrawColor(1, 1, 1)
-	DrawImage(nil, titleX, y - 10, titleWidth + 8, 24)
-	SetDrawColor(0, 0, 0)
-	DrawImage(nil, titleX + 2, y - 8, titleWidth + 4, 20)
-	SetDrawColor(1, 1, 1)
-	DrawString(titleX + 4, y - 7, "LEFT", 16, "VAR", title)
+	-- Draw dialog background, with the title in a header that sits on top of the box
+	Theme:Box(x - 1, y - 21, width + 2, height + 22, "panel", "lineHover")
+	Theme:Set("bar")
+	DrawImage(nil, x, y - 20, width, 24)
+	Theme:Set("lineSoft")
+	DrawImage(nil, x, y + 4, width, 1)
+	Theme:Set("gilt")
+	DrawString(x + m_floor(width / 2), y - 17, "CENTER_X", 18, "FONTIN SC", self:GetProperty("title"))
 	if self.scrollBarFunc then
 		self.scrollBarFunc()
 	end

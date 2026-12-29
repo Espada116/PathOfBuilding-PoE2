@@ -16,6 +16,7 @@ local m_pi = math.pi
 
 LoadModule("GameVersions")
 LoadModule("Modules/Common")
+LoadModule("Modules/Theme")
 LoadModule("Modules/CalcFormat")
 LoadModule("Modules/Data")
 LoadModule("Modules/ModTools")
@@ -270,11 +271,12 @@ function main:Init()
 ^xFF7700Warning: ^7Developer Mode active!
 The program is currently running in developer
 mode, which is not intended for normal use.
-If you are not expecting this, then you may have
-set up the program from the source .zip instead
-of using one of the installers. If that is the case,
-please reinstall using one of the installers from
-the "Releases" section of the GitHub page.]])
+If you are not expecting this, then you may
+have set up the program from the source .zip
+instead of using one of the installers. If that is
+the case, please reinstall using one of the
+installers from the "Releases" section of the
+GitHub page.]])
 	end
 
 	self.onFrameFuncs = {
@@ -446,10 +448,10 @@ function main:OnFrame()
 			end
 		end
 		if self.toastMode then
-			SetDrawColor(0.85, 0.85, 0.85)
-			DrawImage(nil, 0, self.screenH - self.mainBarHeight, 312, self.mainBarHeight)
-			SetDrawColor(0.1, 0.1, 0.1)
-			DrawImage(nil, 0, self.screenH - self.mainBarHeight + 4, 308, self.mainBarHeight - 4)
+			Theme:Set("lineHover")
+			DrawImage(nil, 0, self.screenH - self.mainBarHeight, Theme.sideBarWidth, self.mainBarHeight)
+			Theme:Set("raised")
+			DrawImage(nil, 0, self.screenH - self.mainBarHeight + 1, Theme.sideBarWidth - 1, self.mainBarHeight - 1)
 			SetDrawColor(1, 1, 1)
 			DrawString(4, self.screenH - self.mainBarHeight + 8, "LEFT", 20, "VAR", self.toastMessages[1]:gsub("\n.*",""))
 			DrawString(4, self.screenH - self.mainBarHeight + 28, "LEFT", 16, "VAR", self.toastMessages[1]:gsub("^[^\n]*\n?",""))
@@ -457,10 +459,10 @@ function main:OnFrame()
 	end
 
 	-- Draw main controls
-	SetDrawColor(0.85, 0.85, 0.85)
-	DrawImage(nil, 0, self.screenH - 58, 312, 58)
-	SetDrawColor(0.1, 0.1, 0.1)
-	DrawImage(nil, 0, self.screenH - 54, 308, 54)
+	Theme:Set("lineSoft")
+	DrawImage(nil, 0, self.screenH - 58, Theme.sideBarWidth, 58)
+	Theme:Set("bar")
+	DrawImage(nil, 0, self.screenH - 57, Theme.sideBarWidth - 1, 57)
 	self:DrawControls(self.viewPort)
 
 	if self.popups[1] then
@@ -949,10 +951,11 @@ function main:OpenOptionsPopup(savedState)
 
 	-- local func to make a new section header
 	local function drawSectionHeader(id, title, omitHorizontalLine)
-		local headerBGColor ={ .6, .6, .6}
-		controls["section-" .. id .. "-bg"] = new("RectangleOutlineControl"):RectangleOutlineControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 8, currentY, columnWidth - (scrollBarWidth * 2) - 17, 26 }, headerBGColor, 1)
+		local headerBGColor = Theme.colors.line
+		controls["section-" .. id .. "-bg"] = new("RectangleOutlineControl"):RectangleOutlineControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 8, currentY + 26, columnWidth - (scrollBarWidth * 2) - 17, 0 }, headerBGColor, 1)
 		nextRow(.2)
-		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + columnWidth / 2 - 60, currentY, 0, 16 }, "^7" .. title)
+		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 10, currentY, 0, 18 }, Theme.giltCode .. title)
+		controls["section-" .. id .. "-label"].font = "FONTIN SC"
 		nextRow(1.5)
 	end
 
@@ -1509,7 +1512,7 @@ function main:DrawBackground(viewPort, keepLayer)
 	if not keepLayer then
 		SetDrawLayer(nil, -100)
 	end
-	SetDrawColor(8 / 255, 12 / 255, 17 / 255)
+	Theme:Set("canvas")
 	DrawImage(nil, viewPort.x, viewPort.y, viewPort.width, viewPort.height)
 	SetDrawColor(1, 1, 1, 1)
 	if not keepLayer then

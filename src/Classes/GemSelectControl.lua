@@ -526,7 +526,7 @@ function GemSelectClass:Draw(viewPort, noTooltip)
 		SetDrawLayer(nil, 5)
 		SetDrawColor(1, 1, 1)
 		DrawImage(nil, x, y + height, width, dropHeight + 4)
-		SetDrawColor(0, 0, 0)
+		Theme:Set("field")
 		DrawImage(nil, x + 1, y + height + 1, width - 2, dropHeight + 2)
 		SetDrawLayer(nil, 0)
 	end
@@ -547,7 +547,7 @@ function GemSelectClass:Draw(viewPort, noTooltip)
 		for index = minIndex, maxIndex do
 			local y = (index - 1) * (height - 4) - scrollBar.offset
 			if index == self.hoverSel or index == self.selIndex or (index == 1 and self.selIndex == 0) then
-				SetDrawColor(0.2, 0.2, 0.2)
+				Theme:Set("bar")
 				DrawImage(nil, 0, y, width - 4, height - 4)
 			end
 			SetDrawColor(1, 1, 1)

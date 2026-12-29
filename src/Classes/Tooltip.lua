@@ -640,7 +640,7 @@ function TooltipClass:Draw(x, y, w, h, viewPort)
 
 	self.drawnBounds = { x = ttX, y = ttY, width = totalDrawWidth, height = maxColumnHeight }
 	-- background shading currently must be drawn before text lines.  API change will allow something like the commented lines below
-	SetDrawColor(0, 0, 0, .85)
+	SetDrawColor(0.03, 0.045, 0.06, .97)
 	--SetDrawLayer(nil, GetDrawLayer() - 5)
 	DrawImage(nil, ttX, ttY + BORDER_WIDTH, totalDrawWidth - BORDER_WIDTH, maxColumnHeight - 2 * BORDER_WIDTH)
 	--SetDrawLayer(nil, GetDrawLayer())
