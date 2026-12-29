@@ -31,7 +31,64 @@ describe("Build display stats", function()
 				return stat
 			end
 		end
+		-- The summary shows some stats in place of the list
+		for _, stat in pairs(build.summaryLines) do
+			if stat[1]:sub(-#suffix) == suffix then
+				return stat
+			end
+		end
 	end
+
+	local function isInList(label)
+		for _, stat in ipairs(build.controls.statBox.list) do
+			if stat[1] and stat[1]:sub(-#label) == label then
+				return true
+			end
+		end
+		return false
+	end
+
+	it("doesn't repeat what the summary shows", function()
+		build.skillsTab:PasteSocketGroup("Fireball 20/0  1")
+		runCallback("OnFrame")
+		for _, label in ipairs({ "Total Life", "Total Mana", "Effective Hit Pool", "Fire Resistance", "Cold Resistance" }) do
+			assert.is_false(isInList(label), label)
+			assert.is_not_nil(getSidebarLine(label), label)
+		end
+		assert.is_not_nil(build.summaryLines.damage)
+		-- Comparisons still have them
+		local compared = { }
+		for _, stat in ipairs(build.displayStats) do
+			if stat.stat then
+				compared[stat.stat] = true
+			end
+		end
+		assert.is_true(compared.Life and compared.TotalEHP and compared.ColdResist)
+	end)
+
+	it("explains a number that has no breakdown", function()
+		local line
+		for _, stat in ipairs(build.controls.statBox.list) do
+			if stat.help and not stat.breakdown then
+				line = stat
+				break
+			end
+		end
+		build:SetDisplayStat({ line = line, x = 0, y = 0, width = 300 }, false)
+		assert.is_true(build.controls.breakdown.shown)
+		assert.are.equal("TEXT", build.controls.breakdown.sectionList[1].type)
+		assert.are.equal("^7"..line.help[1], table.concat(build.controls.breakdown.sectionList[1].lines, " "))
+	end)
+
+	it("explains every number in the list", function()
+		build.skillsTab:PasteSocketGroup("Fireball 20/0  1")
+		runCallback("OnFrame")
+		for _, line in ipairs(build.controls.statBox.list) do
+			if line.labelStat or line.underline then
+				assert.is_table(line.help, line[1])
+			end
+		end
+	end)
 
 	it("only underlines sidebar stats with a visible breakdown", function()
 		build.skillsTab:PasteSocketGroup("Fireball 20/0  1")

@@ -70,8 +70,8 @@ local LAYOUT = {
 	skillsHScrollBarHeight = 16,
 
 	-- Calcs view
-	calcsMaxCardWidth = 400,
-	calcsLabelWidth = 132,
+	calcsMaxCardWidth = 460,
+	calcsLabelWidth = 192,
 	calcsSepW = 2,
 	calcsHeaderBarHeight = 12,
 
@@ -4658,11 +4658,11 @@ function CompareTabClass:DrawCalcs(vp, compareEntry, inputEvents)
 	local gridWidth = vp.width - scrollBarWidth
 
 	-- Card dimensions
-	-- Layout: [2px border | 130px label | 2px gap | 2px sep | valW | 2px sep | valW | 2px border]
+	-- Layout: [2px border | label | 2px gap | 2px sep | valW | 2px sep | valW | 2px border]
 	local cardWidth = m_min(LAYOUT.calcsMaxCardWidth, gridWidth - 16)
 	local labelWidth = LAYOUT.calcsLabelWidth
 	local sepW = LAYOUT.calcsSepW
-	local valColWidth = m_floor((cardWidth - 140) / 2)
+	local valColWidth = m_floor((cardWidth - labelWidth - 8) / 2)
 	local valCol1X = labelWidth + sepW * 2
 	local valCol2X = valCol1X + valColWidth + sepW
 
@@ -4840,7 +4840,11 @@ function CompareTabClass:DrawCalcs(vp, compareEntry, inputEvents)
 						DrawImage(nil, x + 2, lineY, labelWidth - 2, 18)
 					end
 					local textColor = rowData.color or "^7"
-					DrawString(x + labelWidth, lineY + 1, "RIGHT_X", 16, "VAR", textColor .. rowData.label .. "^7:")
+					local labelHeight = 16
+					while labelHeight > 12 and DrawStringWidth(labelHeight, "VAR", rowData.label .. ":") > labelWidth - 6 do
+						labelHeight = labelHeight - 2
+					end
+					DrawString(x + labelWidth, lineY + 9 - labelHeight / 2, "RIGHT_X", labelHeight, "VAR", textColor .. rowData.label .. "^7:")
 
 					-- Primary value column
 					if not rowHighlighted then

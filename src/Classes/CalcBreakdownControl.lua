@@ -75,7 +75,9 @@ function CalcBreakdownClass:SetBreakdownData(displayData, pinned, forceActor)
 	self.sectionList = wipeTable(self.sectionList)
 	for _, sectionData in ipairs(displayData) do
 		if self.calcsTab:CheckFlag(sectionData, actor, env.player) then
-			if sectionData.breakdown then
+			if sectionData.text then
+				t_insert(self.sectionList, { type = "TEXT", lines = sectionData.text, textSize = 16 })
+			elseif sectionData.breakdown then
 				self:AddBreakdownSection(sectionData)
 			elseif sectionData.modName then
 				self:AddModSection(sectionData)

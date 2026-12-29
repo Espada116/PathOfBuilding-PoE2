@@ -23,6 +23,15 @@ end
 ---@field powerBuilderCallback fun()?
 local buildMode = new("ControlHost"):ControlHost()
 
+local PlainTerms = LoadModule("Modules/PlainTerms")
+local BuildAdvice = LoadModule("Modules/BuildAdvice")
+
+-- Outputs that can be the headline damage number in the summary
+local damageTotals = {
+	FullDPS = true, CombinedDPS = true, TotalDPS = true, TotalDotDPS = true, TotalDot = true, CombinedAvg = true, AverageDamage = true,
+	WithDotDPS = true, WithBleedDPS = true, WithIgniteDPS = true, WithPoisonDPS = true, WithImpaleDPS = true,
+}
+
 local function InsertIfNew(t, val)
 	if (not t) then return end
 	for i,v in ipairs(t) do
@@ -362,9 +371,10 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
 	}) do
 		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, tab.label, function()
-			self.viewMode = tab.mode
 			if tab.mode == "IMPORT" then
-				self.importTab:RefreshAuthStatus()
+				self:OpenImportTab()
+			else
+				self.viewMode = tab.mode
 			end
 		end)
 		control.style = "TAB"
@@ -516,40 +526,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	function self.controls.statBox.onClick(hoveredLine)
 		self:SetDisplayStat(hoveredLine, true)
 	end
-	-- Warnings are spelled out rather than hidden behind a count
-	local maxWarnings = 3
-	self.controls.warnings = new("Control"):Control({"TOPLEFT",self.controls.statBox,"BOTTOMLEFT",true}, {0, 4, 300, 18})
-	self.controls.warnings.lines = {}
+	function self.controls.summary.onClick(hoveredLine)
+		self:SetDisplayStat(hoveredLine, true)
+	end
+	-- Problems and suggestions
+	self.controls.warnings = new("BuildAdviceControl"):BuildAdviceControl({ "TOPLEFT", self.controls.statBox, "BOTTOMLEFT", true }, { 0, 4, 300, 0 }, self)
 	self.controls.warnings.shown = false
-	self.controls.warnings.height = function(control)
-		return m_min(#control.lines, maxWarnings) * 17 + (#control.lines > maxWarnings and 17 or 0) + 8
-	end
-	self.controls.warnings.Draw = function(control)
-		local x, y = control:GetPos()
-		local width, height = control:GetSize()
-		Theme:Box(x, y, width, height, "badFill", "bad")
-		SetViewport(x + 8, y + 4, width - 14, height - 8)
-		for i = 1, m_min(#control.lines, maxWarnings) do
-			local line = control.lines[i]
-			if DrawStringWidth(14, "VAR", line) > width - 14 then
-				line = line:sub(1, DrawStringCursorIndex(14, "VAR", line, width - 26, 0) - 1).."..."
-			end
-			DrawString(0, (i - 1) * 17, "LEFT", 14, "VAR", "^7"..line)
-		end
-		if #control.lines > maxWarnings then
-			DrawString(0, maxWarnings * 17, "LEFT", 14, "VAR", Theme.badCode..s_format("%d more", #control.lines - maxWarnings))
-		end
-		SetViewport()
-		if control:IsMouseInBounds() then
-			SetDrawLayer(nil, 10)
-			miscTooltip:Clear()
-			for _, line in ipairs(control.lines) do
-				miscTooltip:AddLine(16, "^7"..line)
-			end
-			miscTooltip:Draw(x, y, width, height, main.viewPort)
-			SetDrawLayer(nil, 0)
-		end
-	end
+	self.controls.firstSteps = new("FirstStepsControl"):FirstStepsControl(self)
 
 	-- Initialise build components
 	self.latestTree = main.tree[latestTreeVersion]
@@ -1099,6 +1082,7 @@ function buildMode:EstimatePlayerProgress()
 			or ""
 
 		local normalPassives = PointsUsed - weaponSetPointsShared
+		self.passivesSpent = normalPassives
 		if normalPassives > usedMax then InsertIfNew(self.controls.warnings.lines, "You have too many passive points allocated") end
 		if AscUsed > ascMax then InsertIfNew(self.controls.warnings.lines, "You have too many ascendancy points allocated") end
 		if SecondaryAscUsed > secondaryAscMax then InsertIfNew(self.controls.warnings.lines, "You have too many secondary ascendancy points allocated") end
@@ -1523,7 +1507,7 @@ function buildMode:OnFrame(inputEvents)
 	Theme:Set("lineSoft")
 	DrawImage(nil, sideBarWidth - 1, Theme.headerHeight, 1, main.screenH - Theme.headerHeight)
 
-	local hovered = self.controls.statBox and self.controls.statBox.hoveredLine
+	local hovered = self.controls.statBox.hoveredLine or self.controls.summary.hoveredLine
 	self:SetDisplayStat(hovered, false)
 	self:DrawControls(main.viewPort)
 	if self.controls.breakdown.pinned and self.breakdownInputs and not self.selControl then
@@ -1531,6 +1515,14 @@ function buildMode:OnFrame(inputEvents)
 	end
 end
 
+function buildMode:OpenImportTab()
+	self.viewMode = "IMPORT"
+	self.importTab:RefreshAuthStatus()
+end
+
+--- Shows the breakdown and the explanation of a number in the side bar
+---@param hovered {line: table, x: number, y: number, width: number}?
+---@param pin boolean
 function buildMode:SetDisplayStat(hovered, pin)
 	if not hovered or (not pin and self.controls.breakdown.pinned) then
 		-- if this is a hover popup, clear when the user moved mouse out of frame
@@ -1550,6 +1542,15 @@ function buildMode:SetDisplayStat(hovered, pin)
 	end
 
 	self.sidebarBreakdownData = self:GetSidebarBreakdown(key, hovered.line.modNames, hovered.line.ignoredSections, hovered.line.actorName)
+	if hovered.line.help then
+		local text = { }
+		for _, paragraph in ipairs(hovered.line.help) do
+			for _, line in ipairs(PlainTerms.Wrap(paragraph, 16, 400)) do
+				t_insert(text, (paragraph:match("^%^x%x%x%x%x%x%x") or "^7")..line)
+			end
+		end
+		t_insert(self.sidebarBreakdownData, 1, { text = text })
+	end
 	self.sidebarBreakdownData.x = hovered.x - 1
 	self.sidebarBreakdownData.y = hovered.y
 	self.sidebarBreakdownData.width = hovered.width
@@ -2118,7 +2119,7 @@ function buildMode:RefreshSkillSelectControls(controls, mainGroup, suffix)
 		controls.mainSocketGroup.list[i] = { val = i, label = socketGroup.displayLabel }
 	end
 	controls.mainSocketGroup:CheckDroppedWidth(true)
-	if controls.warnings then controls.warnings.shown = main.showWarnings and #controls.warnings.lines > 0 end
+	if controls.warnings then controls.warnings.shown = main.showWarnings and #controls.warnings.advice > 0 end
 	controls.statSet.shown = false
 	if #controls.mainSocketGroup.list == 0 then
 		controls.mainSocketGroup.list[1] = { val = 1, label = "<No skills added yet>" }
@@ -2431,6 +2432,7 @@ end
 ---@param actorName string
 function buildMode:AddDisplayStatList(statList, actor, actorName)
 	local statBoxList = self.controls.statBox.list
+	local _, headline, headlineActor = self.controls.summary:GetDamage(self.calcsTab.mainOutput)
 	for index, statData in ipairs(statList) do
 		if not statData.flag or actor.mainSkill.activeEffect.statSet.skillFlags[statData.flag] then
 			local labelColor = "^7"
@@ -2508,7 +2510,8 @@ function buildMode:AddDisplayStatList(statList, actor, actorName)
 							["^7"] = { 1, 1, 1 },
 						}
 						local breakdownColour = labelColor ~= "^7" and hexToRGB(labelColor) or colourCodeMap[labelColor]
-						t_insert(statBoxList, {
+						local help = PlainTerms.stats[statData.stat == "MainHand" and "Accuracy" or statData.stat == "OffHand" and "Accuracy" or statData.stat]
+						local line = {
 							height = 17,
 							textHeight = 16,
 							labelColor..statData.label,
@@ -2519,7 +2522,18 @@ function buildMode:AddDisplayStatList(statList, actor, actorName)
 							actorName = actorName,
 							ignoredSections = ignoredSections,
 							breakdownColour = breakdownColour,
-						})
+							help = help and { help },
+						}
+						-- The summary shows the most important numbers, so the list doesn't repeat them
+						if actorName == headlineActor and damageTotals[statData.stat] and m_abs(statVal - headline) < 0.05 then
+							if not self.summaryLines.damage or not self.summaryLines.damage.breakdown then
+								self.summaryLines.damage = line
+							end
+						elseif statData.inSummary and actorName == "player" then
+							self.summaryLines[statData.stat] = line
+						elseif not statData.besideValue then
+							t_insert(statBoxList, line)
+						end
 					end
 				end
 				if statData.warnFunc and statVal and ((statData.condFunc and statData.condFunc(statVal, actor.output)) or not statData.condFunc) then
@@ -2616,6 +2630,8 @@ end
 -- Build list of side bar stats
 function buildMode:RefreshStatList()
 	self.controls.warnings.lines = {}
+	-- Lines left out of the list because the summary shows them, by output name
+	self.summaryLines = {}
 	local statBoxList = wipeTable(self.controls.statBox.list)
 	if self.calcsTab.mainEnv.player.mainSkill.infoMessage then
 			if #self.calcsTab.mainEnv.player.mainSkill.infoMessage > 40 then
@@ -2655,6 +2671,8 @@ function buildMode:RefreshStatList()
 	self:AddDisplayStatList(self.displayStats, self.calcsTab.mainEnv.player, "player")
 	self:InsertItemWarnings()
 	self:EstimatePlayerProgress()
+	self.isEmpty = BuildAdvice.IsEmpty(self)
+	self.controls.warnings:SetAdvice(BuildAdvice.List(self, self.controls.warnings.lines))
 end
 
 function buildMode:CompareStatList(tooltip, statList, actor, baseOutput, compareOutput, header, nodeCount)

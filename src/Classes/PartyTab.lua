@@ -60,7 +60,7 @@ function PartyTabClass:PartyTab(build)
 		bufferHeightRight = 434,
 	}
 
-	local notesDesc = [[^7To import a build it must be exported with "Export support" enabled in the import/export tab
+	local notesDesc = [[^7To import a build it must be exported with "Include party support effects" enabled in the import/export tab
 	Auras with the highest effect will take priority, your curses will take priority over a support's
 	
 	All of these effects can be found in the Calcs tab]]

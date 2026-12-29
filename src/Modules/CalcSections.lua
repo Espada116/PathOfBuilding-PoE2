@@ -83,6 +83,8 @@ local manaLeechConvert = fillLeechConvert("Mana")
 ---@class CalcSectionRow One row of a subsection
 ---@field [integer] CalcSectionColumn Column cells
 ---@field label? string Row label
+---@field shortLabel? string Row label as written here, before it is spelled out
+---@field help? string Plain explanation of the row
 ---@field haveOutput? string Only show the row when this output value is non-zero
 ---@field flag? string Only show when the skill has this flag
 ---@field flagList? string[] Only show when the skill has all of these flags
@@ -111,7 +113,7 @@ local manaLeechConvert = fillLeechConvert("Mana")
 ---@field [6] fun()? Optional update function
 
 ---@type CalcSection[]
-return {
+local sections = {
 { 3, "HitDamage", 1, colorCodes.OFFENCE, {{ defaultCollapsed = false, label = "Skill Hit Damage", data = {
 	extra = "{output:DisplayDamage}",
 	flag = "hit",
@@ -2858,3 +2860,19 @@ return {
 } }
 } },
 }
+
+-- Spell out the row labels. The short form stays searchable.
+local PlainTerms = LoadModule("Modules/PlainTerms")
+for _, section in ipairs(sections) do
+	for _, subSection in ipairs(section[5]) do
+		for _, row in ipairs(subSection.data) do
+			if row.label then
+				row.shortLabel = row.label
+				row.label = PlainTerms.Expand(row.label)
+				row.help = PlainTerms.RowHelp(row.label)
+			end
+		end
+	end
+end
+
+return sections

@@ -510,7 +510,7 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 	-- The buttons that sit on top of the tree shouldn't let the cursor through to it
 	self.anchorView.x = treeViewPort.x + treeViewPort.width - 8
 	self.anchorView.y = treeViewPort.y + 8
-	self.viewer.cursorBlocked = self:IsMouseOverViewButtons()
+	self.viewer.cursorBlocked = self:IsMouseOverViewButtons() or self.build.controls.firstSteps:IsMouseOver()
 	self.viewer.compareSpec = self.isComparing and self.specList[self.activeCompareSpec] or nil
 	self.build.calcsTab.pathPowerWanted = self.controls.powerReportList.shown
 	self.viewer:Draw(self.build, treeViewPort, inputEvents)
@@ -555,7 +555,7 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 
 	self:DrawControls(viewPort)
 	self:DrawSearchCount()
-	if self.build.spec:CountAllocNodes() == 0 then
+	if self.build.spec:CountAllocNodes() == 0 and not self.build.controls.firstSteps:IsShown() then
 		local hint = "Click a passive to take it along with the path to it. Scroll to zoom, and drag to move around."
 		local hintWidth = DrawStringWidth(16, "VAR", hint) + 24
 		local hintX = math.floor(treeViewPort.x + (treeViewPort.width - hintWidth) / 2)

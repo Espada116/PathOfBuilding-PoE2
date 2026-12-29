@@ -35,16 +35,27 @@ function CalcsTabClass:CalcsTab(build)
 	self.input.skill_number = 1
 	self.input.misc_buffMode = "EFFECTIVE"
 
-	self.colWidth = 230
+	-- Set once another skill is chosen here. Until then the tab shows the main skill.
+	self.pickedSkill = false
+
+	self.helpTooltip = new("Tooltip"):Tooltip()
+	self.helpTooltip.maxWidth = 420
+
+	-- Each column has the row labels, then the values
+	self.labelWidth = 190
+	self.colWidth = self.labelWidth + 100
 	self.sectionList = { }
 
 	self.controls.search = new("EditControl"):EditControl({ "TOPLEFT", self, "TOPLEFT" }, { 4, 5, 260, 20 }, "", "Search", nil, 100, nil, nil, nil, true)
 	t_insert(self.controls, self.controls.search)
 
+	self.controls.summary = new("CalcsSummaryControl"):CalcsSummaryControl(self)
+
 	-- Special section for skill/mode selection
 	self.socketGroupRow = { label = "Socket Group: Both", { controlName = "mainSocketGroup",
 		control = new("DropDownControl"):DropDownControl(nil, { 0, 0, 300, 16 }, nil, function(index, value)
 			self.input.skill_number = index
+			self.pickedSkill = true
 			self:AddUndoState()
 			self.build.buildFlag = true
 		end) {
@@ -62,6 +73,7 @@ function CalcsTabClass:CalcsTab(build)
 					control = new("DropDownControl"):DropDownControl(nil, { 0, 0, 300, 16 }, nil, function(index, value)
 				local mainSocketGroup = self.build.skillsTab.socketGroupList[self.input.skill_number]
 				mainSocketGroup.mainActiveSkillCalcs = index
+				self.pickedSkill = true
 				self.build.buildFlag = true
 			end)
 		}, },
@@ -71,6 +83,7 @@ function CalcsTabClass:CalcsTab(build)
 				local srcInstance = mainSocketGroup.displaySkillListCalcs[mainSocketGroup.mainActiveSkillCalcs].activeEffect.srcInstance
 				srcInstance.statSetCalcs = srcInstance.statSetCalcs or { }
 				srcInstance.statSetCalcs[value.grantedEffectId] = index
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -80,6 +93,7 @@ function CalcsTabClass:CalcsTab(build)
 				local mainSocketGroup = self.build.skillsTab.socketGroupList[self.input.skill_number]
 				local srcInstance = mainSocketGroup.displaySkillListCalcs[mainSocketGroup.mainActiveSkillCalcs].activeEffect.srcInstance
 				srcInstance.skillPartCalcs = index
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -88,6 +102,7 @@ function CalcsTabClass:CalcsTab(build)
 				local mainSocketGroup = self.build.skillsTab.socketGroupList[self.input.skill_number]
 				local srcInstance = mainSocketGroup.displaySkillListCalcs[mainSocketGroup.mainActiveSkillCalcs].activeEffect.srcInstance
 				srcInstance.skillStageCountCalcs = tonumber(buf)
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -97,6 +112,7 @@ function CalcsTabClass:CalcsTab(build)
 				local mainSocketGroup = self.build.skillsTab.socketGroupList[self.input.skill_number]
 				local srcInstance = mainSocketGroup.displaySkillListCalcs[mainSocketGroup.mainActiveSkillCalcs].activeEffect.srcInstance
 				srcInstance.skillMineCountCalcs = tonumber(buf)
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -148,6 +164,7 @@ function CalcsTabClass:CalcsTab(build)
 				local mainSocketGroup = self.build.skillsTab.socketGroupList[self.input.skill_number]
 				local srcInstance = mainSocketGroup.displaySkillListCalcs[mainSocketGroup.mainActiveSkillCalcs].activeEffect.srcInstance
 				srcInstance.skillMinionSkillCalcs = index
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -159,6 +176,7 @@ function CalcsTabClass:CalcsTab(build)
 				srcInstance.skillMinionSkillStatSetIndexLookupCalcs = srcInstance.skillMinionSkillStatSetIndexLookupCalcs or { }
 				srcInstance.skillMinionSkillStatSetIndexLookupCalcs[value.grantedEffectId] = srcInstance.skillMinionSkillStatSetIndexLookupCalcs[value.grantedEffectId] or { }
 				srcInstance.skillMinionSkillStatSetIndexLookupCalcs[value.grantedEffectId][srcInstance.skillMinionSkillCalcs] = index
+				self.pickedSkill = true
 				self:AddUndoState()
 				self.build.buildFlag = true
 			end)
@@ -264,7 +282,71 @@ function CalcsTabClass:Save(xml)
 	end
 end
 
+-- The choices that decide which skill, and which part of it, gets calculated
+local skillChoices = { "skillPart", "skillStageCount", "skillMineCount", "skillMinion", "skillMinionItemSet", "skillMinionSkill" }
+
+--- Makes this tab show the main skill with the same choices as the side bar
+---@param checkOnly boolean? @only find out whether anything would change
+---@return boolean changed
+function CalcsTabClass:FollowMainSkill(checkOnly)
+	local build = self.build
+	local changed = false
+	local function set(target, key, value)
+		if target[key] ~= value and not (type(value) == "table" and tableDeepEquals(target[key], value)) then
+			changed = true
+			if not checkOnly then
+				target[key] = type(value) == "table" and copyTable(value) or value
+			end
+		end
+	end
+	set(self.input, "skill_number", build.mainSocketGroup)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	if group then
+		set(group, "mainActiveSkillCalcs", group.mainActiveSkill or 1)
+		local activeSkill = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+		local source = activeSkill and activeSkill.activeEffect.srcInstance
+		if source then
+			for _, choice in ipairs(skillChoices) do
+				set(source, choice.."Calcs", source[choice])
+			end
+			-- The first stat set is used while none has been chosen
+			local effectId = activeSkill.activeEffect.grantedEffect.id
+			local wanted = source.statSet and source.statSet[effectId] or 1
+			if (source.statSetCalcs and source.statSetCalcs[effectId] or 1) ~= wanted then
+				changed = true
+				if not checkOnly then
+					source.statSetCalcs = source.statSetCalcs or { }
+					source.statSetCalcs[effectId] = wanted
+				end
+			end
+			if source.skillMinionSkillStatSetIndexLookup or source.skillMinionSkillStatSetIndexLookupCalcs then
+				set(source, "skillMinionSkillStatSetIndexLookupCalcs", source.skillMinionSkillStatSetIndexLookup)
+			end
+		end
+	end
+	return changed
+end
+
+function CalcsTabClass:IsShowingMainSkill()
+	return not self.pickedSkill or not self:FollowMainSkill(true)
+end
+
 function CalcsTabClass:Draw(viewPort, inputEvents)
+	if not self.pickedSkill and self.followedRevision ~= self.build.outputRevision then
+		self.followedRevision = self.build.outputRevision
+		if self:FollowMainSkill() then
+			wipeGlobalCache()
+			self:BuildOutput()
+		end
+		-- Start on the minion when it deals the damage shown in the side bar
+		local mainSkill = self.mainEnv.player.mainSkill
+		local skillName = mainSkill.activeEffect.grantedEffect.name
+		if self.followedSkill ~= skillName then
+			self.followedSkill = skillName
+			self.input.showMinion = select(3, self.build.controls.summary:GetDamage(self.mainOutput)) == "minion" or nil
+		end
+	end
+
 	self.x = viewPort.x
 	self.y = viewPort.y
 	self.width = viewPort.width
@@ -272,7 +354,9 @@ function CalcsTabClass:Draw(viewPort, inputEvents)
 
 	-- Arrange the sections
 	local baseX = viewPort.x + 4
-	local baseY = viewPort.y + 30
+	local summary = self.controls.summary
+	local summaryHeight = select(2, summary:GetSize())
+	local baseY = viewPort.y + summaryHeight + 44
 	local maxCol = m_floor(viewPort.width / (self.colWidth + 8))
 	if main.portraitMode then maxCol = 3 end
 	local colY = { }
@@ -348,7 +432,7 @@ function CalcsTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 	self.controls.scrollBar.height = viewPort.height
-	self.controls.scrollBar:SetContentDimension(maxY - (baseY - 26), viewPort.height)
+	self.controls.scrollBar:SetContentDimension(maxY - viewPort.y - 4, viewPort.height)
 	for _, section in ipairs(self.sectionList) do
 		if not section.isOverlay then
 			-- Give sections their actual Y position and let them update
@@ -357,7 +441,10 @@ function CalcsTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 	
-	self.controls.search.y = 4 - self.controls.scrollBar.offset
+	summary.x = baseX
+	summary.y = viewPort.y + 6 - self.controls.scrollBar.offset
+	summary.width = viewPort.width - 18 - 10
+	self.controls.search.y = summaryHeight + 14 - self.controls.scrollBar.offset
 
 	for _, event in ipairs(inputEvents) do
 		if event.type == "KeyDown" then
@@ -394,7 +481,16 @@ function CalcsTabClass:Draw(viewPort, inputEvents)
 	if overlayBreakdown then
 		breakdown.shown = false
 	end
+	self.hoveredHelp = nil
 	self:DrawControls(viewPort, self.selControl)
+	if self.hoveredHelp and not self.displayPinned then
+		local help = self.hoveredHelp
+		self.helpTooltip:Clear()
+		self.helpTooltip:AddLine(16, "^7"..help.text)
+		SetDrawLayer(nil, 10)
+		self.helpTooltip:Draw(help.x, help.y, help.width, 18, viewPort)
+		SetDrawLayer(nil, 0)
+	end
 	if overlayBreakdown then
 		breakdown.shown = true
 	end
@@ -482,9 +578,17 @@ function CalcsTabClass:CheckFlag(obj, actor, player)
 	return true
 end
 
-function CalcsTabClass:SearchMatch(txt)
+---@param ... string? @the texts to look in
+function CalcsTabClass:SearchMatch(...)
 	local searchStr = self.controls.search.buf:lower()
-	return string.len(searchStr) > 0 and txt:lower():find(searchStr)
+	if #searchStr == 0 then
+		return
+	end
+	for _, txt in pairs({ ... }) do
+		if txt:lower():find(searchStr, 1, true) then
+			return true
+		end
+	end
 end
 
 -- Build the calculation output tables

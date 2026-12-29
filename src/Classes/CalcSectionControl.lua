@@ -130,11 +130,11 @@ function CalcSectionClass:UpdateSize()
 			rowData.enabled = self.calcsTab:CheckFlag(rowData)
 			if rowData.enabled then
 				self.enabled = true
-				local xOffset = 134
+				local xOffset = self.calcsTab.labelWidth + 4
 				for colour, colData in ipairs(rowData) do
 					colData.xOffset = xOffset
 					colData.yOffset = yOffset
-					colData.width = subSec.data.colWidth or width - 136
+					colData.width = subSec.data.colWidth or width - self.calcsTab.labelWidth - 6
 					colData.height = 18
 					xOffset = xOffset + colData.width
 				end
@@ -180,6 +180,22 @@ function CalcSectionClass:UpdatePos()
 				end
 			end
 			end
+		end
+	end
+end
+
+--- Draws the label of a row, smaller if it wouldn't fit, and its explanation while pointed at
+function CalcSectionClass:DrawRowLabel(rowData, x, y, color)
+	local labelWidth = self.calcsTab.labelWidth
+	local height = 16
+	while height > 12 and DrawStringWidth(height, "VAR", rowData.label..":") > labelWidth - 6 do
+		height = height - 2
+	end
+	DrawString(x + labelWidth + 2, y + 10 - height / 2, "RIGHT_X", height, "VAR", color..rowData.label.."^7:")
+	if rowData.help then
+		local cursorX, cursorY = GetCursorPos()
+		if cursorX >= x and cursorX < x + labelWidth and cursorY >= y + 2 and cursorY < y + 20 then
+			self.calcsTab.hoveredHelp = { text = rowData.help, x = x, y = y + 2, width = labelWidth }
 		end
 	end
 end
@@ -391,8 +407,8 @@ function CalcSectionClass:HandleOverlayClick(key, cursorX, cursorY)
 			for _, rowData in ipairs(subSec.data) do
 				if self.calcsTab:CheckFlag(rowData) then
 					for _, colData in ipairs(rowData) do
-						local cellX = x + (colData.xOffset or 134)
-						local cellW = colData.width or (overlayWidth - 136)
+						local cellX = x + (colData.xOffset or self.calcsTab.labelWidth + 4)
+						local cellW = colData.width or (overlayWidth - self.calcsTab.labelWidth - 6)
 						if cursorX >= cellX and cursorX <= cellX + cellW and cursorY >= lineY + 2 and cursorY <= lineY + 19 then
 							if colData.format and self.calcsTab:CheckFlag(colData) then
 								self.calcsTab:SetDisplayStat(colData, true)
@@ -502,7 +518,7 @@ function CalcSectionClass:HasCollapsedSearchMatch(index)
 			return true
 		end
 		for _, rowData in ipairs(subSec.data) do
-			if rowData.label and self.calcsTab:SearchMatch(rowData.label) and self.calcsTab:CheckFlag(rowData) then
+			if rowData.label and self.calcsTab:SearchMatch(rowData.label, rowData.shortLabel) and self.calcsTab:CheckFlag(rowData) then
 				return true
 			end
 		end
@@ -568,18 +584,18 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 						local textColor = rowData.color or "^7"
 						if rowData.label then
 							Theme:SetOr(rowData.bgCol, "field")
-							DrawImage(nil, drawX + 2, lineY + 2, 130, 18)
-							if self.calcsTab:SearchMatch(rowData.label) then
+							DrawImage(nil, drawX + 2, lineY + 2, self.calcsTab.labelWidth, 18)
+							if self.calcsTab:SearchMatch(rowData.label, rowData.shortLabel) then
 								textColor = colorCodes.HIGHLIGHT
 							end
-							DrawString(drawX + 132, lineY + 2, "RIGHT_X", 16, "VAR", textColor..rowData.label.."^7:")
+							self:DrawRowLabel(rowData, drawX, lineY, textColor)
 						end
 					elseif rowData.label then
-						DrawString(drawX + 132, lineY + 2, "RIGHT_X", 16, "VAR", "^7"..rowData.label.."^7:")
+						self:DrawRowLabel(rowData, drawX, lineY, "^7")
 					end
 					for _, colData in ipairs(rowData) do
-						local cellX = isOverlay and (drawX + (colData.xOffset or 134)) or colData.x
-						local cellW = isOverlay and (colData.width or (drawWidth - 136)) or colData.width
+						local cellX = isOverlay and (drawX + (colData.xOffset or self.calcsTab.labelWidth + 4)) or colData.x
+						local cellW = isOverlay and (colData.width or (drawWidth - self.calcsTab.labelWidth - 6)) or colData.width
 						local cellY = isOverlay and lineY + 2 or colData.y
 						local cellH = colData.height or 18
 
