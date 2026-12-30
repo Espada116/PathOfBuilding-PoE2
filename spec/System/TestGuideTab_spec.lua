@@ -211,6 +211,54 @@ describe("Guide tab", function()
 		assert.is_nil(build.guideTab.guide)
 	end)
 
+	it("works out what a change does without changing the build", function()
+		local guideGains = LoadModule("Modules/GuideGains")
+		local function equipBow(stats)
+			equip("Rarity: RARE\nTest Bow\nCrude Bow\nImplicits: 0\n" .. stats)
+			local ids = build.itemsTab.itemOrderList
+			build.itemsTab.slots["Weapon 1"]:SetSelItemId(ids[#ids])
+			build.buildFlag = true
+			runCallback("OnFrame")
+		end
+		local function useSkill(text)
+			build.skillsTab:PasteSocketGroup(text)
+			build.mainSocketGroup = #build.skillsTab.socketGroupList
+			build.buildFlag = true
+			runCallback("OnFrame")
+			return build.skillsTab.socketGroupList[build.mainSocketGroup]
+		end
+		equipBow("Adds 5 to 10 Physical Damage")
+		local group = useSkill("Ice Shot 10/0  1\nBrutality I 1/0  1\n")
+		local stage = { passives = { }, skills = { { slug = "ice-shot", name = "Ice Shot", supports = { "elemental-armament-ii" } } }, items = {
+			{ slot = "Weapon 1", name = "Crude Bow", stats = { "Adds 10 to 20 Physical Damage", "20% increased Attack Speed" } },
+		} }
+		local before = build:SaveDB("code")
+		local compared = guideCompare.Compare({ }, stage, build)
+		local tasks = guideGains.GetTasks(compared, stage, build)
+		assert.are.equal(3, #tasks)
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		while not guideGains.Run(tasks, calcFunc, base, 1000) do end
+		assert.are.equal(before, build:SaveDB("code"))
+
+		-- The same as doing it for real
+		local ownDPS = build.calcsTab.mainOutput.CombinedDPS
+		local function assertGain(expected)
+			assert.is_true(math.abs(expected) > 1)
+			assert.is_true(math.abs((build.calcsTab.mainOutput.CombinedDPS / ownDPS - 1) * 100 - expected) < 0.01)
+		end
+		equipBow("Adds 10 to 20 Physical Damage")
+		assertGain(compared.items[1].stats[1].gain.dps)
+		equipBow("Adds 5 to 10 Physical Damage\n20% increased Attack Speed")
+		assertGain(compared.items[1].stats[2].gain.dps)
+		equipBow("Adds 5 to 10 Physical Damage")
+		assert.are.equal(ownDPS, build.calcsTab.mainOutput.CombinedDPS)
+		group.enabled = false
+		useSkill("Ice Shot 10/0  1\nElemental Armament II 1/0  1\n")
+		assertGain(compared.skills[1].gain.dps)
+		local best = guideGains.GetBest(tasks, 2)
+		assert.is_true(best[1].gain.score >= best[2].gain.score)
+	end)
+
 	it("draws the page and shows the guide on the tree", function()
 		build.guideTab:SetGuide(mobalytics.ReadGuide(answer(document())), mobalytics.ParseLink("mobalytics.gg/poe-2/builds/test-guide"))
 		build.viewMode = "GUIDE"

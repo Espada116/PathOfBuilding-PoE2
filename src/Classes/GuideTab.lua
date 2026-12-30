@@ -11,11 +11,17 @@ local t_insert = table.insert
 
 local mobalytics = LoadModule("Modules/Mobalytics")
 local guideCompare = LoadModule("Modules/GuideCompare")
+local guideGains = LoadModule("Modules/GuideGains")
 
 local headerHeight = 158
 local columnGap = 14
 local columnPadding = 12
 local doneCode = "^x55B36A"
+-- The list of changes that help most
+local bestLimit = 5
+local bestHeight = 60 + bestLimit * 22
+-- How long to spend on trying changes each frame, in milliseconds
+local gainTime = 25
 
 ---@class GuideTab: ControlHost, Control
 local GuideTabClass = newClass("GuideTab", "ControlHost", "Control")
@@ -75,6 +81,24 @@ function GuideTabClass:GuideTab(build)
 	self.controls.showOnTree.tooltipText = "^7Opens the passive tree with the guide on top: green passives are still to take, red ones aren't in the guide."
 	self.controls.showOnTree.shown = function()
 		return self.guide ~= nil and next(self:GetStage().passives) ~= nil
+	end
+
+	self.controls.useSkill = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showOnTree, "RIGHT" }, { 8, 0, 0, 24 }, function()
+		return self.otherMainSkill and "Use " .. self.otherMainSkill.name .. " as main skill" or ""
+	end, function()
+		local build = self.build
+		build.mainSocketGroup = isValueInArray(build.skillsTab.socketGroupList, self.otherMainSkill.group) or build.mainSocketGroup
+		build.modFlag = true
+		build.buildFlag = true
+	end)
+	self.controls.useSkill.width = function(control)
+		return DrawStringWidth(16, "VAR", control:GetProperty("label")) + 24
+	end
+	self.controls.useSkill.textHeight = 16
+	self.controls.useSkill.style = "PRIMARY"
+	self.controls.useSkill.tooltipText = "^7The guide is built around this skill, but your build counts the damage of another one."
+	self.controls.useSkill.shown = function()
+		return self.guide ~= nil and self.otherMainSkill ~= nil
 	end
 
 	self.controls.scrollBar = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, headerHeight, 18, 0 }, 60, "VERTICAL", true)
@@ -229,6 +253,15 @@ local function addGap(lines, height)
 	lines.height = lines.height + height
 end
 
+-- What a change would do, for next to it. Losses are only for what you'd swap out yourself.
+local function describeGain(target)
+	if target and target.needSpirit then
+		return Theme.badCode .. s_format("needs %d more Spirit", target.needSpirit)
+	end
+	local text = target and target.gain and guideGains.Describe(target.gain)
+	return text and (target.gain.score > 0 and doneCode or Theme.badCode) .. text or nil
+end
+
 local function formatNumber(value)
 	return (s_format("%.1f", value):gsub("%.0$", ""))
 end
@@ -260,11 +293,14 @@ function GuideTabClass:AddItems(lines, items)
 			if row.state ~= "missing" and (row.unique or row.otherBase) then
 				addText(lines, "You have " .. (row.unique and row.item.title or row.item.baseName or row.item.name), { size = 14, color = Theme.mutedCode, tooltipFunc = tooltipFunc })
 			end
+			if row.unique and describeGain(row) then
+				addText(lines, "Swapping it in", { indent = 12, size = 14, tag = describeGain(row) })
+			end
 			for _, stat in ipairs(row.stats) do
 				if stat.state == "missing" then
-					addText(lines, stat.line, { indent = 12, size = 14 })
+					addText(lines, stat.line, { indent = 12, size = 14, tag = describeGain(stat) })
 				elseif stat.state == "improve" then
-					addText(lines, stat.line .. " (you have " .. formatNumber(stat.own.low) .. (stat.own.high ~= stat.own.low and " to " .. formatNumber(stat.own.high) or "") .. ")", { indent = 12, size = 14 })
+					addText(lines, stat.line .. " (you have " .. formatNumber(stat.own.low) .. (stat.own.high ~= stat.own.low and " to " .. formatNumber(stat.own.high) or "") .. ")", { indent = 12, size = 14, tag = describeGain(stat) })
 				end
 			end
 		end
@@ -300,6 +336,9 @@ function GuideTabClass:AddSkills(lines, skills)
 					addText(lines, s_format("Upgrade %s to %s", support.own, sameName and tier or support.name), { indent = 12, size = 14 })
 				end
 			end
+			if describeGain(row) then
+				addText(lines, "All together", { indent = 12, size = 14, color = Theme.mutedCode, tag = describeGain(row) })
+			end
 		end
 		addGap(lines, row.state == "done" and 4 or 10)
 	end
@@ -334,7 +373,12 @@ function GuideTabClass:AddPassives(lines, passives)
 		addGap(lines, 2)
 		for _, node in ipairs(passives.missing) do
 			local distance = node.pathDist and node.pathDist < 1000 and node.pathDist
+			local gain = describeGain(passives.gains and passives.gains[node.id])
 			addNode(node, distance and Theme.mutedCode .. count(distance, "point", "points") .. " away" or node.ascendancyName and Theme.mutedCode .. node.ascendancyName or nil)
+			if gain then
+				addText(lines, "With the way there", { indent = 12, size = 14, color = Theme.mutedCode, tag = gain })
+				addGap(lines, 4)
+			end
 		end
 		if passives.missingSmall > 0 then
 			addText(lines, (passives.missing[1] and "and " or "") .. count(passives.missingSmall, "small passive", "small passives"), { color = Theme.mutedCode })
@@ -374,6 +418,32 @@ function GuideTabClass:UpdateComparison(columnWidth)
 	self.controls.stage.selIndex = index
 
 	local result = guideCompare.Compare(self.guide, stage, build)
+	result.stage = stage
+	self.compared = result
+	self:FindOtherMainSkill()
+	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+	self.gains = { tasks = guideGains.GetTasks(result, stage, build), calcFunc = calcFunc, base = calcBase }
+	self:BuildColumns(columnWidth)
+end
+
+--- The skill the guide is built around, if the character has it but it isn't the main skill
+function GuideTabClass:FindOtherMainSkill()
+	self.otherMainSkill = nil
+	local mainGroup = self.build.skillsTab.socketGroupList[self.build.mainSocketGroup]
+	for _, row in ipairs(self.compared.skills) do
+		if row.group == mainGroup and row.group then
+			return
+		elseif row.index == 1 and row.group then
+			self.otherMainSkill = row
+		end
+	end
+	if self.otherMainSkill and self.otherMainSkill.group == mainGroup then
+		self.otherMainSkill = nil
+	end
+end
+
+function GuideTabClass:BuildColumns(columnWidth)
+	local result = self.compared
 	local columns = {
 		{ title = "Items", done = result.items.done, total = #result.items },
 		{ title = "Skills", done = result.skills.done, total = #result.skills },
@@ -390,8 +460,41 @@ function GuideTabClass:UpdateComparison(columnWidth)
 		end
 	end
 	result.columns = columns
-	result.stage = stage
-	self.compared = result
+end
+
+--- Tries some more changes, and shows the results once all of them are in
+function GuideTabClass:UpdateGains(columnWidth)
+	local gains = self.gains
+	if not gains.best and guideGains.Run(gains.tasks, gains.calcFunc, gains.base, gainTime) then
+		gains.best = guideGains.GetBest(gains.tasks, bestLimit)
+		self:BuildColumns(columnWidth)
+	end
+end
+
+function GuideTabClass:DrawBest(x, y, width)
+	Theme:Box(x, y, width, bestHeight - 14, "panel", "line")
+	DrawString(x + columnPadding, y + 9, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "Biggest gains")
+	local group = self.build.skillsTab.socketGroupList[self.build.mainSocketGroup]
+	local skill = group and group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+	local note = "Each change on its own, on top of what you have now" .. (skill and ". DPS is for " .. skill.activeEffect.grantedEffect.name .. "." or ".")
+	local noteX = x + columnPadding + DrawStringWidth(20, "FONTIN SC", "Biggest gains") + 14
+	if noteX + DrawStringWidth(14, "VAR", note) < x + width - columnPadding then
+		DrawString(noteX, y + 14, "LEFT", 14, "VAR", Theme.mutedCode .. note)
+	end
+	local best = self.gains.best
+	if not best or not best[1] then
+		DrawString(x + columnPadding, y + 38, "LEFT", 16, "VAR", best and "^7None of the changes left would raise your DPS or hit pool." or "^7Trying each change on your character...")
+		return
+	end
+	local gainX = 0
+	for _, task in ipairs(best) do
+		gainX = m_max(gainX, DrawStringWidth(16, "VAR", describeGain(task)))
+	end
+	for index, task in ipairs(best) do
+		local lineY = y + 38 + (index - 1) * 22
+		DrawString(x + columnPadding, lineY, "LEFT", 16, "VAR", describeGain(task))
+		DrawString(x + columnPadding + gainX + 18, lineY, "LEFT", 16, "VAR", "^7" .. task.title)
+	end
 end
 
 --- One or two sentences on how far along the character is
@@ -468,6 +571,7 @@ function GuideTabClass:DrawColumns(viewPort)
 	local areaWidth = self.width - 18
 	local columnWidth = m_floor((areaWidth - 32 + 16 - columnGap * 2) / 3)
 	self:UpdateComparison(columnWidth)
+	self:UpdateGains(columnWidth)
 	local columns = self.compared.columns
 	local contentHeight = 0
 	for _, column in ipairs(columns) do
@@ -475,6 +579,8 @@ function GuideTabClass:DrawColumns(viewPort)
 	end
 	local titleHeight = 40
 	contentHeight = contentHeight + titleHeight + 28
+	local columnHeight = m_max(contentHeight, areaHeight - bestHeight) - 14
+	contentHeight = contentHeight + bestHeight
 	local scrollBar = self.controls.scrollBar
 	scrollBar:SetContentDimension(contentHeight, areaHeight)
 
@@ -483,10 +589,11 @@ function GuideTabClass:DrawColumns(viewPort)
 	local inArea = cursorX >= 0 and cursorX < areaWidth and cursorY >= 0 and cursorY < areaHeight
 	local hovered
 	SetViewport(self.x, self.y + top, areaWidth, areaHeight)
-	local y = -scrollBar.offset
+	self:DrawBest(16, -scrollBar.offset, columnWidth * 3 + columnGap * 2)
+	local y = bestHeight - scrollBar.offset
 	for index, column in ipairs(columns) do
 		local x = 16 + (index - 1) * (columnWidth + columnGap)
-		Theme:Box(x, y, columnWidth, m_max(contentHeight - 14, areaHeight - 14), "panel", "line")
+		Theme:Box(x, y, columnWidth, columnHeight, "panel", "line")
 		DrawString(x + columnPadding, y + 9, "LEFT", 20, "FONTIN SC", Theme.giltCode .. column.title)
 		if column.total > 0 then
 			local finished = column.done == column.total

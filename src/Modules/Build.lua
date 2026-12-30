@@ -118,7 +118,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.buildName = new("Control"):Control({ "LEFT", self.controls.back, "RIGHT" }, { 14, 0, 0, 24 })
 	self.controls.buildName.width = function(control)
 		-- Whatever is left between the back button and the character controls, after the save buttons
-		local limit = self.anchorTopBarRight:GetPos() - 94 - 160
+		local limit = self.anchorTopBarRight:GetPos() - 94 - 160 - (self.controls.updateCharacter:IsShown() and 136 or 0)
 		local nameWidth = DrawStringWidth(22, "FONTIN SC", self.buildName)
 		self.strLimited = nameWidth > limit
 		return m_max(m_min(nameWidth, limit), 40)
@@ -157,6 +157,19 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.saveAs.enabled = function()
 		return self.dbFileName
 	end
+	self.controls.updateCharacter = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.saveAs, "RIGHT" }, { 6, 0, 130, 24 }, function()
+		return self.importTab.updating and "Updating..." or self.importTab.updatedAt and GetTime() - self.importTab.updatedAt < 5000 and "Updated" or "Update character"
+	end, function()
+		self.importTab:UpdateCharacter()
+	end)
+	self.controls.updateCharacter.textHeight = 16
+	self.controls.updateCharacter.shown = function()
+		return self.importTab ~= nil and self.importTab.lastCharacterHash ~= nil
+	end
+	self.controls.updateCharacter.enabled = function()
+		return not self.importTab.updating
+	end
+	self.controls.updateCharacter.tooltipText = "^7Gets your character as it is in the game now: level, passives, gear and skills.\nThis replaces what you changed in this build since the last time."
 
 	-- Controls: header, right side
 	self.anchorTopBarRight = new("Control"):Control(nil, { function() return main.screenW - 614 end, 8, 0, 24 })

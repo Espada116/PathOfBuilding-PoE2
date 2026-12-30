@@ -89,7 +89,11 @@ function ImportTabClass:ImportTab(build)
 				main.lastRefreshToken = main.api.refreshToken
 				main.tokenExpiry = main.api.tokenExpiry
 				main:SaveSettings()
-				self:DownloadCharacterList()
+				if self.updateAfterSignIn then
+					self:UpdateCharacter()
+				else
+					self:DownloadCharacterList()
+				end
 			elseif errCode and errCode ~= main.api.ERROR_NO_AUTH then
 				self.charImportStatus = colorCodes.NEGATIVE .. "Couldn't sign in: " .. errCode
 			else
@@ -738,6 +742,7 @@ function ImportTabClass:Load(xml, fileName)
 		end
 	end
 	self.lastCharacterHash = xml.attrib.lastCharacterHash
+	self.mainSkillPicked = xml.attrib.mainSkillPicked == "true"
 end
 
 function ImportTabClass:Save(xml)
@@ -746,6 +751,7 @@ function ImportTabClass:Save(xml)
 		lastLeague = self.lastLeague,
 		lastAccountHash = self.lastAccountHash,
 		lastCharacterHash = self.lastCharacterHash,
+		mainSkillPicked = self.mainSkillPicked and "true" or nil,
 		exportParty = tostring(self.controls.enablePartyExportBuffs.state),
 		useGeneratedItemText = tostring(self.controls.buildPlannerUseGeneratedItemText.state),
 		importLink = self.importLink
@@ -793,7 +799,67 @@ function ImportTabClass:Draw(viewPort, inputEvents)
 	self:DrawControls(viewPort)
 end
 
-function ImportTabClass:DownloadCharacterList()
+-- Brings in the latest version of the character this build came from
+function ImportTabClass:UpdateCharacter()
+	if self.updating or not self.lastCharacterHash then
+		return
+	end
+	self.updating = true
+	self.updateAfterSignIn = nil
+	local function fail(message)
+		self.updating = false
+		self.updateAfterSignIn = self.charImportMode == "AUTHENTICATION"
+		if message then
+			self.charImportStatus = colorCodes.NEGATIVE .. message
+		end
+		-- The import page says what went wrong, and has what it takes to go on
+		self.build.viewMode = "IMPORT"
+	end
+	self:DownloadCharacterList(function(ok)
+		if not ok then
+			return fail()
+		end
+		local found
+		for _, char in ipairs(self.lastCharList) do
+			if common.sha1(char.name) == self.lastCharacterHash then
+				found = char
+			end
+		end
+		if not found then
+			return fail("The character this build came from isn't on your account any more. Pick another one:")
+		end
+		self.lastLeague = found.league
+		self.controls.charSelectLeague:SelByValue(found.league, "league")
+		self:BuildCharacterList(found.league)
+		local before = { level = self.build.characterLevel, output = self.build.calcsTab.mainOutput }
+		self:DownloadEverything(function()
+			self.updating = false
+			self.updatedAt = GetTime()
+			self.build.calcsTab:BuildOutput()
+			t_insert(main.toastMessages, self:DescribeUpdate(before, { level = self.build.characterLevel, output = self.build.calcsTab.mainOutput }))
+		end, fail)
+	end)
+end
+
+function ImportTabClass:DescribeUpdate(before, after)
+	local lines = { "^7Character updated" }
+	if after.level ~= before.level then
+		t_insert(lines, s_format("Level %d, was %d", after.level, before.level))
+	end
+	for _, stat in ipairs({ { "CombinedDPS", "DPS" }, { "TotalEHP", "Effective hit pool" } }) do
+		local old, new = before.output[stat[1]] or 0, after.output[stat[1]] or 0
+		if old > 0 and new > 0 and math.abs(new / old - 1) >= 0.001 then
+			t_insert(lines, s_format("%s %s^7 (%s%+.1f%%^7)", stat[2], formatNumSep(s_format("%d", new)), new > old and colorCodes.POSITIVE or colorCodes.NEGATIVE, (new / old - 1) * 100))
+		end
+	end
+	if #lines == 1 then
+		t_insert(lines, "Nothing changed since last time.")
+	end
+	return table.concat(lines, "\n")
+end
+
+---@param onDone fun(ok: boolean)? Called once the list is there, or can't be had
+function ImportTabClass:DownloadCharacterList(onDone)
 	function FindMatchingStandardLeague(league)
 		-- Find a Standard league name for a given league name
 		-- Reference https://api.pathofexile.com/league?realm=pc
@@ -814,7 +880,7 @@ function ImportTabClass:DownloadCharacterList()
 	self.charImportMode = "DOWNLOADCHARLIST"
 	self.charImportStatus = "Getting your characters..."
 	local realm = realmList[self.controls.accountRealm.selIndex]
-	main.api:DownloadCharacterList(realm.realmCode, function(body, errMsg, updateSettings)
+	local function handleList(body, errMsg, updateSettings)
 		if updateSettings then
 			self:SaveApiSettings()
 		end
@@ -905,6 +971,12 @@ function ImportTabClass:DownloadCharacterList()
 		end
 		self.lastCharList = charList
 		self:BuildCharacterList(self.controls.charSelectLeague:GetSelValueByKey("league"))
+	end
+	main.api:DownloadCharacterList(realm.realmCode, function(...)
+		handleList(...)
+		if onDone then
+			onDone(self.charImportMode == "SELECTCHAR")
+		end
 	end)
 end
 
@@ -953,13 +1025,16 @@ function ImportTabClass:BuildCharacterList(league)
 	end
 end
 
-function ImportTabClass:DownloadCharacter(callback)
+---@param callback fun(charData: table)
+---@param onFail fun()?
+function ImportTabClass:DownloadCharacter(callback, onFail)
 	self.charImportMode = "IMPORTING"
 	self.charImportStatus = "Getting the character..."
 	local realm = realmList[self.controls.accountRealm.selIndex]
 	local charSelect = self.controls.charSelect
 	local charData = charSelect.list[charSelect.selIndex].char
-	main.api:DownloadCharacter(realm.realmCode, charData.name, function(body, errMsg, updateSettings)
+	-- Returns the character, or nothing after saying what went wrong
+	local function handleCharacter(body, errMsg, updateSettings)
 		self.charImportMode = "SELECTCHAR"
 		if updateSettings then
 			self:SaveApiSettings()
@@ -999,7 +1074,15 @@ function ImportTabClass:DownloadCharacter(callback)
 		end
 		fullCharData = fullCharData.character
 		charSelect.list[charSelect.selIndex].char = fullCharData
-		callback(fullCharData)
+		return fullCharData
+	end
+	main.api:DownloadCharacter(realm.realmCode, charData.name, function(...)
+		local fullCharData = handleCharacter(...)
+		if fullCharData then
+			callback(fullCharData)
+		elseif onFail then
+			onFail()
+		end
 	end)
 end
 
@@ -1018,7 +1101,7 @@ function ImportTabClass:TickConfigFromImport()
 	end
 end
 
-function ImportTabClass:DownloadEverything()
+function ImportTabClass:DownloadEverything(onDone, onFail)
 	self:DownloadCharacter(function(charData)
 		self:ImportPassiveTreeAndJewels(charData)
 		self.build.calcsTab:BuildOutput()
@@ -1028,7 +1111,10 @@ function ImportTabClass:DownloadEverything()
 			self.charImportStatus = colorCodes.POSITIVE.."Character imported. Look through it in the tabs above."
 		end
 		self:TickConfigFromImport()
-	end)
+		if onDone then
+			onDone()
+		end
+	end, onFail)
 end
 
 function ImportTabClass:DownloadItems()
@@ -1560,6 +1646,10 @@ function ImportTabClass:ImportItemsAndSkills(charData)
 		self.build.mainSocketGroup = self:GuessMainSocketGroup()
 	end
 	self.build.calcsTab:BuildOutput(true)
+	-- Only the first time, so that a main skill picked by hand stays when the character is updated
+	if not self.mainSkillPicked or mainSkillEmpty then
+		self:PickMainSkill()
+	end
 	self.build.itemsTab:PopulateSlots()
 	self.build.itemsTab:AddUndoState()
 	self.build.skillsTab:AddUndoState()
@@ -1992,6 +2082,27 @@ function ImportTabClass:ImportSocketedItems(item, socketedItems, slotName, socke
 		else
 			t_insert(item.runes, socketedItem.baseType)
 		end
+	end
+end
+
+-- Makes the skill with the most DPS the main skill
+function ImportTabClass:PickMainSkill()
+	local build = self.build
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local best, bestDPS = nil, 0
+	for index, socketGroup in ipairs(build.skillsTab.socketGroupList) do
+		if socketGroup.enabled and socketGroup.gemList[1] then
+			local output = calcFunc({ mainSocketGroup = index, weaponSet = build.skillsTab:GetSocketGroupWeaponSet(socketGroup) }, false)
+			local dps = m_max(output.CombinedDPS or 0, output.Minion and output.Minion.CombinedDPS or 0)
+			if dps > bestDPS then
+				best, bestDPS = index, dps
+			end
+		end
+	end
+	self.mainSkillPicked = true
+	if best and best ~= build.mainSocketGroup then
+		build.mainSocketGroup = best
+		build.calcsTab:BuildOutput(true)
 	end
 end
 

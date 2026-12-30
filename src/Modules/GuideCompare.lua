@@ -290,6 +290,7 @@ function GuideCompare.Skills(stage, socketGroupList, level)
 			row.guideName = skill.name
 		end
 		local active = takeOwned(slug, skill.supports)
+		row.group = active and active.group
 		if not active then
 			row.state = "missing"
 		elseif skill.level and active.gem.level and active.gem.level < skill.level then
@@ -315,6 +316,7 @@ function GuideCompare.Skills(stage, socketGroupList, level)
 					row.state = "improve"
 				end
 			end
+			row.supportsDiffer = row.supportsDiffer or entry.state ~= "done"
 			t_insert(row.supports, entry)
 		end
 		t_insert(rows, row)
@@ -411,6 +413,7 @@ local function compareItem(wanted, item, level)
 		local value = own[template]
 		if value then
 			stat.state = "done"
+			stat.low, stat.high = low, high
 			if m_abs(value.low + value.high) < m_abs(low + high) * closeEnough then
 				stat.state = "improve"
 				stat.own = value

@@ -479,4 +479,36 @@ describe("TestConfig", function()
 			end)
 		end)
 	end)
+
+	it("lists the options that change the numbers and tucks the others away", function()
+		newBuild()
+		build.skillsTab:PasteSocketGroup("Fireball 10/0  1\n")
+		build.configTab.configSets[1].customModsList = { { title = "Default", enabled = true, text = "50% increased damage while moving\n10% increased movement speed while you have power charges" } }
+		build.configTab:BuildModList()
+		build.buildFlag = true
+		build.viewMode = "CONFIG"
+		runCallback("OnFrame")
+		local before = build:SaveDB("code")
+		for _ = 1, 200 do
+			runCallback("OnFrame")
+		end
+		local configTab = build.configTab
+		assert.is_nil(configTab.trying)
+		assert.are.equal(before, build:SaveDB("code"))
+		local controls = configTab.varControls
+		assert.is_true(controls.conditionMoving:IsShown())
+		assert.is_true(controls.enemyIsBoss:IsShown())
+		assert.is_false(controls.enemyFirePen:IsShown())
+		assert.is_false(controls.usePowerCharges:IsShown())
+		-- Set options are always listed, and so are matches for a search
+		configTab.configSets[1].input.usePowerCharges = true
+		assert.is_true(controls.usePowerCharges:IsShown())
+		configTab.configSets[1].input.usePowerCharges = nil
+		configTab.controls.search:SetText("Fire Pen")
+		assert.is_true(controls.enemyFirePen:IsShown())
+		configTab.controls.search:SetText("")
+		assert.is_true(configTab.tuckedAwayCount > 0)
+		configTab.controls.showTuckedAway.onClick()
+		assert.is_true(controls.enemyFirePen:IsShown())
+	end)
 end)

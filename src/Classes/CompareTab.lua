@@ -222,19 +222,32 @@ function CompareTabClass:InitControls()
 			self.treeSearchNeedsSync = true
 		end
 	end)
-	self.controls.compareBuildSelect.enabled = function()
+	-- The empty page has its own button, so there's no use for this row yet
+	local function hasEntries()
 		return #self.compareEntries > 0
 	end
+	self.controls.compareBuildLabel.shown = hasEntries
+	self.controls.compareBuildSelect.shown = hasEntries
 
 	-- Import button (opens import popup)
 	self.controls.importBtn = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.compareBuildSelect, "RIGHT" }, { 8, 0, 100, 20 }, "Import...", function()
 		self:OpenImportPopup()
 	end)
+	self.controls.importBtn.shown = hasEntries
+	self.controls.startImport = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.subTabAnchor, "TOPLEFT" }, { 12, 10, 220, 28 }, "Choose a build to compare", function()
+		self:OpenImportPopup()
+	end)
+	self.controls.startImport.style = "PRIMARY"
+	self.controls.startImport.textHeight = 16
+	self.controls.startImport.shown = function()
+		return not hasEntries()
+	end
 
 	-- Re-import current build button
 	self.controls.reimportBtn = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.importBtn, "RIGHT" }, { 4, 0, 140, 20 }, "Re-import Current", function()
 		self:ReimportPrimary()
 	end)
+	self.controls.reimportBtn.shown = hasEntries
 	self.controls.reimportBtn.tooltipFunc = function(tooltip)
 		tooltip:Clear()
 		local importTab = self.primaryBuild.importTab
@@ -264,9 +277,7 @@ function CompareTabClass:InitControls()
 			self:RemoveBuild(self.activeCompareIndex)
 		end
 	end)
-	self.controls.removeBtn.enabled = function()
-		return #self.compareEntries > 0
-	end
+	self.controls.removeBtn.shown = hasEntries
 
 	-- ============================================================
 	-- Comparison build set selectors (row between build selector and sub-tabs)
@@ -1851,14 +1862,12 @@ function CompareTabClass:Draw(viewPort, inputEvents)
 	end
 
 	if not compareEntry then
-		-- No comparison build loaded - show instructions
-		SetViewport(contentVP.x, contentVP.y, contentVP.width, contentVP.height)
-		SetDrawColor(1, 1, 1)
-		DrawString(0, 40, "CENTER", 20, "VAR",
-			"^7No comparison build loaded.")
-		DrawString(0, 70, "CENTER", 16, "VAR",
-			"^7Click " .. colorCodes.POSITIVE .. "Import..." .. "^7 above to import a build to compare against.")
-		SetViewport()
+		-- Nothing to compare with yet
+		local x = viewPort.x + 16
+		DrawString(x, viewPort.y + 16, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Compare with another build")
+		DrawString(x, viewPort.y + 52, "LEFT", 16, "VAR", "^7See your build and someone else's side by side: stats, tree, skills, items and config.")
+		DrawString(x, viewPort.y + 74, "LEFT", 16, "VAR", "^7You need a link to their build (pobb.in, Maxroll, poe.ninja and others) or a build code.")
+		DrawString(x, viewPort.y + 160, "LEFT", 16, "VAR", Theme.mutedCode .. "To follow a Mobalytics guide instead, use the Guide tab.")
 	else
 		-- Position items expanded mode checkbox and item set dropdowns (inside content area, top-left)
 		-- Label draws to the left of the checkbox, so offset x by labelWidth to keep it visible

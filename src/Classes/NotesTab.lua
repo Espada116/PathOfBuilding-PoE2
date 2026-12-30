@@ -17,35 +17,42 @@ function NotesTabClass:NotesTab(build)
 	self.lastContent = ""
 	self.showColorCodes = false
 
-	local notesDesc = [[^7You can use Ctrl +/- (or Ctrl+Scroll) to zoom in and out and Ctrl+0 to reset.
-This field also supports different colors.  Using the caret symbol (^) followed by a Hex code or a number (0-9) will set the color.
-Below are some common color codes PoB uses:	]]
-	self.controls.notesDesc = new("LabelControl"):LabelControl({ "TOPLEFT", self, "TOPLEFT" }, { 8, 8, 150, 16 }, notesDesc)
-	self.controls.normal = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.notesDesc, "TOPLEFT" }, { 0, 48, 100, 18 }, colorCodes.NORMAL .. "NORMAL", function() self:SetColor(colorCodes.NORMAL) end)
-	self.controls.magic = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.normal, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.MAGIC .. "MAGIC", function() self:SetColor(colorCodes.MAGIC) end)
-	self.controls.rare = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.magic, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.RARE .. "RARE", function() self:SetColor(colorCodes.RARE) end)
-	self.controls.unique = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.rare, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.UNIQUE .. "UNIQUE", function() self:SetColor(colorCodes.UNIQUE) end)
-	self.controls.fire = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.normal, "TOPLEFT" }, { 0, 18, 100, 18 }, colorCodes.FIRE .. "FIRE", function() self:SetColor(colorCodes.FIRE) end)
-	self.controls.cold = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.fire, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.COLD .. "COLD", function() self:SetColor(colorCodes.COLD) end)
-	self.controls.lightning = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.cold, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.LIGHTNING .. "LIGHTNING", function() self:SetColor(colorCodes.LIGHTNING) end)
-	self.controls.chaos = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.lightning, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.CHAOS .. "CHAOS", function() self:SetColor(colorCodes.CHAOS) end)
-	self.controls.strength = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.fire, "TOPLEFT" }, { 0, 18, 100, 18 }, colorCodes.STRENGTH .. "STRENGTH", function() self:SetColor(colorCodes.STRENGTH) end)
-	self.controls.dexterity = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.strength, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.DEXTERITY .. "DEXTERITY", function() self:SetColor(colorCodes.DEXTERITY) end)
-	self.controls.intelligence = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.dexterity, "TOPLEFT" }, { 120, 0, 100, 18 }, colorCodes.INTELLIGENCE .. "INTELLIGENCE", function() self:SetColor(colorCodes.INTELLIGENCE) end)
-	self.controls.default = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.intelligence, "TOPLEFT" }, { 120, 0, 100, 18 }, "^7DEFAULT", function() self:SetColor("^7") end)
-
-	self.controls.edit = new("EditControl"):EditControl({ "TOPLEFT", self.controls.fire, "TOPLEFT" }, { 0, 48, 0, 0 }, "", nil, "^%C\t\n", nil, nil, 16, true)
-	self.controls.edit.disableRightClickPaste = true
-	self.controls.edit.width = function()
-		return self.width - 16
+	-- A row of colors, then the text
+	local buttonWidth = 64
+	self.controls.colorLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self, "TOPLEFT" }, { 16, 14, 0, 14 }, Theme.mutedCode .. "Color")
+	local lastControl = self.controls.colorLabel
+	for _, color in ipairs({
+		{ "default", "Default", "^7" },
+		{ "normal", "Normal", colorCodes.NORMAL }, { "magic", "Magic", colorCodes.MAGIC }, { "rare", "Rare", colorCodes.RARE }, { "unique", "Unique", colorCodes.UNIQUE },
+		{ "fire", "Fire", colorCodes.FIRE }, { "cold", "Cold", colorCodes.COLD }, { "lightning", "Lightning", colorCodes.LIGHTNING }, { "chaos", "Chaos", colorCodes.CHAOS },
+		{ "strength", "Str", colorCodes.STRENGTH }, { "dexterity", "Dex", colorCodes.DEXTERITY }, { "intelligence", "Int", colorCodes.INTELLIGENCE },
+	}) do
+		local name, label, code = unpack(color)
+		local button = new("ButtonControl"):ButtonControl({ "LEFT", lastControl, "RIGHT" }, { lastControl == self.controls.colorLabel and 8 or 2, 0, buttonWidth, 22 }, code .. label, function()
+			self:SetColor(code)
+			self:SelectControl(self.controls.edit)
+		end)
+		button.textHeight = 14
+		button.tooltipText = "^7Colors the text you've selected, or what you type next.\nFor any other color, type a ^ and its code, such as xFF8800, yourself."
+		self.controls[name] = button
+		lastControl = button
 	end
-	self.controls.edit.height = function()
-		return self.height - 128
-	end
-	self.controls.toggleColorCodes = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -10, 70, 160, 20 }, "Show Color Codes", function()
+	self.controls.toggleColorCodes = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -16, 10, 90, 22 }, "Show codes", function()
 		self.showColorCodes = not self.showColorCodes
 		self:SetShowColorCodes(self.showColorCodes)
 	end)
+	self.controls.toggleColorCodes.textHeight = 14
+	self.controls.toggleColorCodes.tooltipText = "^7Shows the color codes in the text, so you can edit or remove them"
+
+	self.controls.edit = new("EditControl"):EditControl({ "TOPLEFT", self, "TOPLEFT" }, { 16, 42, 0, 0 }, "", nil, "^%C\t\n", nil, nil, 16, true)
+	self.controls.edit.disableRightClickPaste = true
+	self.controls.edit.width = function()
+		return self.width - 32
+	end
+	self.controls.edit.height = function()
+		return self.height - 74
+	end
+	self.controls.zoomHint = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.edit, "BOTTOMLEFT" }, { 0, 8, 0, 14 }, Theme.mutedCode .. "Ctrl + scroll makes the text bigger or smaller, and Ctrl + 0 puts it back. Notes are saved with the build.")
 	self:SelectControl(self.controls.edit)
 	return self
 end
@@ -53,10 +60,10 @@ end
 function NotesTabClass:SetShowColorCodes(setting)
 	self.showColorCodes = setting
 	if setting then
-		self.controls.toggleColorCodes.label = "Hide Color Codes"
+		self.controls.toggleColorCodes.label = "Hide codes"
 		self.controls.edit.buf = self.controls.edit.buf:gsub("%^x(%x%x%x%x%x%x)","^_x%1"):gsub("%^(%d)","^_%1")
 	else
-		self.controls.toggleColorCodes.label = "Show Color Codes"
+		self.controls.toggleColorCodes.label = "Show codes"
 		self.controls.edit.buf = self.controls.edit.buf:gsub("%^_x(%x%x%x%x%x%x)","^x%1"):gsub("%^_(%d)","^%1")
 	end
 end
@@ -111,6 +118,10 @@ function NotesTabClass:Draw(viewPort, inputEvents)
 	main:DrawBackground(viewPort)
 
 	self:DrawControls(viewPort)
+	if self.controls.edit.buf == "" then
+		local x, y = self.controls.edit:GetPos()
+		DrawString(x + 10, y + 22, "LEFT", 16, "VAR", Theme.mutedCode .. "Write down anything you want to remember about this build: what to buy next, what to farm, which guide you follow.")
+	end
 
 	self.modFlag = (self.lastContent ~= self.controls.edit.buf)
 end

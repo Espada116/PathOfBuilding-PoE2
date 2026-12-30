@@ -252,8 +252,9 @@ function main:Init()
 		return "^8Version: "..launch.versionNumber..(launch.versionBranch == "dev" and " (Dev)" or launch.versionBranch == "beta" and " (Beta)" or "")
 	end
 	self.controls.devMode = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -26, 0, 20 }, colorCodes.NEGATIVE .. "Dev Mode")
+	-- Every copy that isn't installed runs in this mode, so it only matters while using the Alt view
 	self.controls.devMode.shown = function()
-		return launch.devMode
+		return launch.devMode and launch.devModeAlt
 	end
 	self.controls.dismissToast = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, function() return -self.mainBarHeight + self.toastHeight end, 80, 20 }, "Dismiss", function()
 		self.toastMode = "HIDING"
@@ -265,19 +266,6 @@ function main:Init()
 
 	self.mainBarHeight = 58
 	self.toastMessages = { }
-
-	if launch.devMode and GetTime() >= 0 and GetTime() < 15000 then
-		t_insert(self.toastMessages, [[
-^xFF7700Warning: ^7Developer Mode active!
-The program is currently running in developer
-mode, which is not intended for normal use.
-If you are not expecting this, then you may
-have set up the program from the source .zip
-instead of using one of the installers. If that is
-the case, please reinstall using one of the
-installers from the "Releases" section of the
-GitHub page.]])
-	end
 
 	self.onFrameFuncs = {
 		["FirstFrame"] = function()

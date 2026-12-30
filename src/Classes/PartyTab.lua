@@ -38,47 +38,15 @@ function PartyTabClass:PartyTab(build)
 	
 	local partyDestinations = { "All", "Party Member Stats", "Aura", "Curse", "Warcry Skills", "Link Skills", "EnemyConditions", "EnemyMods" }
 	
-	local theme = {
-		stringHeight = 16,
-		buttonHeight = 20,
-		lineCounter = function(label)
-			local lineCount = 0
-			for i = 1, #label do
-				local c = label:sub(i, i)
-				if c == '\n' then lineCount = lineCount + 1 end
-			end
-
-			return lineCount * 16
-		end,
-		widthThreshold1 = 1350,
-		bufferHeightSmall = 106,
-		bufferHeightLeft = function()
-			-- 2 elements
-			return (self.height - 378 - ((self.width > 1350) and 0 or 24) - self.controls.importCodeHeader.y() - self.controls.editAurasLabel.y())
-		end,
-		-- 4 elements
-		bufferHeightRight = 434,
-	}
-
-	local notesDesc = [[^7To import a build it must be exported with "Include party support effects" enabled in the import/export tab
-	Auras with the highest effect will take priority, your curses will take priority over a support's
-	
-	All of these effects can be found in the Calcs tab]]
-	
-	self.controls.notesDesc = new("LabelControl"):LabelControl({"TOPLEFT",self,"TOPLEFT"}, {8, 8, 150, theme.stringHeight}, notesDesc)
-	self.controls.notesDesc.width = function()
-		local width = self.width / 2 - 16
-		if width ~= self.controls.notesDesc.lastWidth then
-			self.controls.notesDesc.lastWidth = width
-			self.controls.notesDesc.label = table.concat(main:WrapString(notesDesc, theme.stringHeight, width - 50), "\n")
-		end
-		return width
+	-- The import panel at the top, and the panel with everything the party gives below it
+	local panelX, padding, buttonHeight = 16, 14, 22
+	local function hasEffects()
+		return self:HasEffects()
 	end
-	self.controls.importCodeHeader = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.notesDesc,"BOTTOMLEFT"}, {0, 32, 0, theme.stringHeight}, "^7Enter a build code/URL below:")
-	self.controls.importCodeHeader.y = function()
-		return theme.lineCounter(self.controls.notesDesc.label) + 4
+	local function isAdvanced()
+		return self.controls.ShowAdvanceTools.state
 	end
-	
+
 	local clearInputText = function()
 		if partyDestinations[self.controls.importCodeDestination.selIndex] == "All" or partyDestinations[self.controls.importCodeDestination.selIndex] == "Party Member Stats" then
 			self.controls.editPartyMemberStats:SetText("")
@@ -108,11 +76,10 @@ function PartyTabClass:PartyTab(build)
 			self.actor["Link"] = {}
 		end
 		if partyDestinations[self.controls.importCodeDestination.selIndex] == "All" or partyDestinations[self.controls.importCodeDestination.selIndex] == "EnemyConditions" then
-			self.controls.simpleEnemyCond.label = "^7---------------------------\n"
 			self.controls.enemyCond:SetText("")
 		end
 		if partyDestinations[self.controls.importCodeDestination.selIndex] == "All" or partyDestinations[self.controls.importCodeDestination.selIndex] == "EnemyMods" then
-			self.controls.simpleEnemyMods.label = "\n"
+			self.controls.simpleEnemyMods.label = ""
 			self.controls.enemyMods:SetText("")
 		end
 	end
@@ -278,28 +245,28 @@ function PartyTabClass:PartyTab(build)
 					self:ParseBuffs(self.enemyModList, self.controls.enemyCond.buf, "EnemyConditions")
 					self:ParseBuffs(self.enemyModList, self.controls.enemyMods.buf, "EnemyMods", self.controls.simpleEnemyMods)
 				end
-				self.build.buildFlag = true 
+				if self.effectsOff then
+					self:RebuildEffects()
+				end
+				self.build.buildFlag = true
 				break
 			end
 		end
+		if self:HasEffects() then
+			self.importCodeDetail = colorCodes.POSITIVE.."Added to your party."
+		else
+			self.importCodeDetail = colorCodes.NEGATIVE.."No party effects in this build. They need to tick \"Include party support effects\"."
+		end
 	end
 	
-	self.controls.importCodeIn = new("EditControl"):EditControl({"TOPLEFT",self.controls.importCodeHeader,"BOTTOMLEFT"}, {0, 4, 328, theme.buttonHeight}, "", nil, nil, nil, importCodeHandle)
-	self.controls.importCodeIn.width = function()
-		return (self.width > 880) and 328 or (self.width / 2 - 100)
-	end
+	self.controls.importCodeIn = new("EditControl"):EditControl({"TOPLEFT",self,"TOPLEFT"}, {panelX + padding, 104, 480, buttonHeight}, "", nil, nil, nil, importCodeHandle)
+	self.controls.importCodeIn:SetPlaceholder("Paste their build link or code here")
 	self.controls.importCodeIn.enterFunc = function()
 		if self.importCodeValid then
 			self.controls.importCodeGo.onClick()
 		end
 	end
-	self.controls.importCodeState = new("LabelControl"):LabelControl({"LEFT",self.controls.importCodeIn,"RIGHT"}, {8, 0, 0, theme.stringHeight})
-	self.controls.importCodeState.label = function()
-		return self.importCodeDetail or ""
-	end
-	self.controls.importCodeDestination = new("DropDownControl"):DropDownControl({"TOPLEFT",self.controls.importCodeIn,"BOTTOMLEFT"}, {0, 4, 160, theme.buttonHeight}, partyDestinations)
-	self.controls.importCodeDestination.tooltipText = "Destination for Import/clear\nCurrently Links Skills do not export"
-	self.controls.importCodeGo = new("ButtonControl"):ButtonControl({"LEFT",self.controls.importCodeDestination,"RIGHT"}, {8, 0, 160, theme.buttonHeight}, "Import", function()
+	self.controls.importCodeGo = new("ButtonControl"):ButtonControl({"LEFT",self.controls.importCodeIn,"RIGHT"}, {8, 0, 120, buttonHeight}, "Add to party", function()
 		local importCodeFetching = false
 		if self.importCodeSite and not self.importCodeXML then
 			self.importCodeFetching = true
@@ -327,190 +294,221 @@ function PartyTabClass:PartyTab(build)
 			self.controls.importCodeGo.onClick()
 		end
 	end
-	self.controls.appendNotReplace = new("CheckBoxControl"):CheckBoxControl({"LEFT",self.controls.importCodeGo,"RIGHT"}, {60, 0, theme.buttonHeight}, "Append", function(state)
-	end, "This sets the import button to append to the current party lists instead of replacing them (curses will still replace)", false)
-	self.controls.appendNotReplace.x = function()
-		return (self.width > theme.widthThreshold1) and 60 or (-276)
-	end
-	self.controls.appendNotReplace.y = function()
-		return (self.width > theme.widthThreshold1) and 0 or 24
-	end
-	
-	self.controls.clear = new("ButtonControl"):ButtonControl({"LEFT",self.controls.appendNotReplace,"RIGHT"}, {8, 0, 160, theme.buttonHeight}, "Clear", function()
+	self.controls.importCodeGo.style = "PRIMARY"
+	self.controls.importCodeGo.textHeight = 16
+	self.controls.importCodeState = new("LabelControl"):LabelControl({"LEFT",self.controls.importCodeGo,"RIGHT"}, {10, 0, 0, 14}, function()
+		return self.importCodeFetching and "^7Downloading..." or self.importCodeDetail or ""
+	end)
+	self.controls.appendNotReplace = new("CheckBoxControl"):CheckBoxControl({"TOPLEFT",self.controls.importCodeIn,"BOTTOMLEFT"}, {0, 10, 18}, "Keep the members I already have", nil, "Adds this build to what you imported before, instead of replacing it.\nCurses are always replaced.", false)
+	self.controls.appendNotReplace.labelRight = true
+	self.controls.appendNotReplace.shown = hasEffects
+
+	-- What's in the party now
+	self.controls.ShowAdvanceTools = new("CheckBoxControl"):CheckBoxControl({"TOPRIGHT",self,"TOPRIGHT"}, {-panelX - padding - 170, 200, 18}, "Edit the details by hand", nil, "Shows the modifiers behind each effect, in the format the program uses itself.\nOnly change them if you know what you're doing. Importing again is safer.", false)
+	self.controls.ShowAdvanceTools.labelRight = true
+	self.controls.clear = new("ButtonControl"):ButtonControl({"RIGHT",self.controls.ShowAdvanceTools,"LEFT"}, {-14, 0, 100, 22}, "Remove all", function()
 		clearInputText()
-		wipeTable(self.enemyModList)
-		self.enemyModList = new("ModList"):ModList()
-		self.build.buildFlag = true
+		self:RebuildEffects()
 	end)
-	self.controls.clear.tooltipText = "^7Clears all the party tab imported data"
-	
-	self.controls.ShowAdvanceTools = new("CheckBoxControl"):CheckBoxControl({"TOPLEFT",self.controls.importCodeDestination,"BOTTOMLEFT"}, {140, 4, theme.buttonHeight}, "^7Show Advanced Info", function(state)
-	end, "This shows the advanced info like what stats each aura/curse etc are adding, as well as enables the ability to edit them without a re-export\nDo not edit any boxes unless you know what you are doing, use copy/paste or import instead", false)
-	self.controls.ShowAdvanceTools.y = function()
-		return (self.width > theme.widthThreshold1) and 4 or 28
+	self.controls.clear.tooltipText = "^7Removes everything you imported here"
+	self.controls.clear.label = function()
+		return self.controls.importCodeDestination.selIndex == 1 and "Remove all" or "Remove part"
 	end
-	
-	self.controls.removeEffects = new("ButtonControl"):ButtonControl({"LEFT",self.controls.ShowAdvanceTools,"RIGHT"}, {8, 0, 160, theme.buttonHeight}, "Disable Party Effects", function()
-		wipeTable(self.actor)
-		wipeTable(self.enemyModList)
-		self.actor = { Aura = {}, Curse = {}, Warcry = { }, Link = {}, modDB = new("ModDB"):ModDB(), output = { } }
-		self.actor.modDB.actor = self.actor
-		self.enemyModList = new("ModList"):ModList()
-		self.build.buildFlag = true
+	self.controls.clear.shown = hasEffects
+	self.controls.removeEffects = new("ButtonControl"):ButtonControl({"RIGHT",self.controls.clear,"LEFT"}, {-6, 0, 100, 22}, function()
+		return self.effectsOff and "Turn on" or "Turn off"
+	end, function()
+		if self.effectsOff then
+			self:RebuildEffects()
+		else
+			self:ResetEffects()
+			self.effectsOff = true
+		end
 	end)
-	self.controls.removeEffects.tooltipText = "^7Removes the effects of the supports, without removing the data\nUse \"rebuild all\" to apply the effects again"
-	
-	self.controls.rebuild = new("ButtonControl"):ButtonControl({"LEFT",self.controls.removeEffects,"RIGHT"}, {8, 0, 160, theme.buttonHeight}, "^7Rebuild All", function()
-		wipeTable(self.actor)
-		wipeTable(self.enemyModList)
-		self.actor = { Aura = {}, Curse = {}, Warcry = { }, Link = {}, modDB = new("ModDB"):ModDB(), output = { } }
-		self.actor.modDB.actor = self.actor
-		self.enemyModList = new("ModList"):ModList()
-		self:ParseBuffs(self.actor["modDB"], self.controls.editPartyMemberStats.buf, "PartyMemberStats", self.actor["output"])
-		self:ParseBuffs(self.actor["Aura"], self.controls.editAuras.buf, "Aura", self.controls.simpleAuras)
-		self:ParseBuffs(self.actor["Curse"], self.controls.editCurses.buf, "Curse", self.controls.simpleCurses)
-		self:ParseBuffs(self.actor["Warcry"], self.controls.editWarcries.buf, "Warcry", self.controls.simpleWarcries)
-		self:ParseBuffs(self.actor["Link"], self.controls.editLinks.buf, "Link", self.controls.simpleLinks)
-		self:ParseBuffs(self.enemyModList, self.controls.enemyCond.buf, "EnemyConditions")
-		self:ParseBuffs(self.enemyModList, self.controls.enemyMods.buf, "EnemyMods", self.controls.simpleEnemyMods)
-		self.build.buildFlag = true 
+	self.controls.removeEffects.tooltipText = "^7See your numbers with or without your party, without losing what you imported.\nParty effects are on again the next time you open the build."
+	self.controls.removeEffects.shown = hasEffects
+
+	-- Editing by hand
+	self.controls.importCodeDestination = new("DropDownControl"):DropDownControl({"TOPLEFT",self,"TOPLEFT"}, {panelX + padding + 120, 232, 180, 22}, partyDestinations)
+	self.controls.importCodeDestination.tooltipText = "Import or remove only this part.\nLink skills can't be exported yet."
+	self.controls.importCodeDestination.shown = function()
+		return isAdvanced() or self.controls.importCodeDestination.selIndex ~= 1
+	end
+	self.controls.importCodeDestinationLabel = new("LabelControl"):LabelControl({"RIGHT",self.controls.importCodeDestination,"LEFT"}, {-6, 0, 0, 14}, "^7Import or remove:")
+	self.controls.importCodeDestinationLabel.shown = self.controls.importCodeDestination.shown
+	self.controls.rebuild = new("ButtonControl"):ButtonControl({"LEFT",self.controls.importCodeDestination,"RIGHT"}, {14, 0, 130, 22}, "Apply my edits", function()
+		self:RebuildEffects()
 	end)
-	self.controls.rebuild.tooltipText = "^7Reparse all the inputs in case they have been disabled or they have changed since loading the build or importing"
-	self.controls.rebuild.x = function()
-		return (self.width > theme.widthThreshold1) and 8 or (-328)
-	end
-	self.controls.rebuild.y = function()
-		return (self.width > theme.widthThreshold1) and 0 or 24
+	self.controls.rebuild.tooltipText = "^7Reads all the boxes below again"
+	self.controls.rebuild.shown = isAdvanced
+
+	-- The boxes, in two columns that share the height that's left
+	local boxesTop, labelHeight = 266, 20
+	for column, boxes in ipairs({
+		{ { "editAuras", "Auras" }, { "editWarcries", "Warcries" }, { "editLinks", "Link skills" } },
+		{ { "editPartyMemberStats", "Party member stats" }, { "enemyCond", "Enemy conditions" }, { "enemyMods", "Enemy modifiers" }, { "editCurses", "Curses" } },
+	}) do
+		local function getSpace()
+			return math.floor((self.height - boxesTop - 24) / #boxes)
+		end
+		for row, box in ipairs(boxes) do
+			local name, label = unpack(box)
+			local labelControl = new("LabelControl"):LabelControl({"TOPLEFT",self,"TOPLEFT"}, {0, 0, 0, 14}, "^7" .. label)
+			labelControl.x = function()
+				return panelX + padding + (column - 1) * math.floor((self.width - panelX * 2 - padding) / 2)
+			end
+			labelControl.y = function()
+				return boxesTop + (row - 1) * getSpace()
+			end
+			labelControl.shown = isAdvanced
+			self.controls[name .. "Label"] = labelControl
+			local edit = new("EditControl"):EditControl({"TOPLEFT",labelControl,"TOPLEFT"}, {0, labelHeight, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
+			edit.width = function()
+				return math.floor((self.width - panelX * 2 - padding * 3) / 2)
+			end
+			edit.height = function()
+				return getSpace() - labelHeight - 10
+			end
+			edit.shown = isAdvanced
+			self.controls[name] = edit
+		end
 	end
 
-	self.controls.editAurasLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.ShowAdvanceTools,"TOPLEFT"}, {-140, 40, 0, theme.stringHeight}, "^7Auras")
-	self.controls.editAurasLabel.y = function()
-		return 36 + ((self.width <= theme.widthThreshold1) and 24 or 0)
+	-- What ParseBuffs has to say about each part, for the list
+	for _, name in ipairs({ "simpleAuras", "simpleWarcries", "simpleLinks", "simpleEnemyMods", "simpleCurses" }) do
+		self.controls[name] = new("LabelControl"):LabelControl(nil, {0, 0, 0, 16}, "")
+		self.controls[name].shown = false
 	end
-	self.controls.editAuras = new("EditControl"):EditControl({"TOPLEFT",self.controls.editAurasLabel,"TOPLEFT"}, {0, 18, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.editAuras.width = function()
-		return self.width / 2 - 16
+	self.controls.scrollBar = new("ScrollBarControl"):ScrollBarControl({"TOPRIGHT",self,"TOPRIGHT"}, {-panelX - 1, 230, 18, 0}, 60, "VERTICAL", true)
+	self.controls.scrollBar.shown = function()
+		return hasEffects() and not isAdvanced() and self.controls.scrollBar.enabled
 	end
-	self.controls.editAuras.height = function()
-		return (self.controls.editWarcries.hasFocus or self.controls.editLinks.hasFocus) and theme.bufferHeightSmall or theme.bufferHeightLeft()
-	end
-	
-	self.controls.editAuras.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleAuras = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editAurasLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "")
-	self.controls.simpleAuras.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.editWarcriesLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editAurasLabel,"BOTTOMLEFT"}, {0, 8, 0, theme.stringHeight}, "^7Warcry Skills")
-	self.controls.editWarcriesLabel.y = function()
-		return self.controls.ShowAdvanceTools.state and (self.controls.editAuras.height() + 8) or (theme.lineCounter(self.controls.simpleAuras.label) + 4)
-	end
-	self.controls.editWarcries = new("EditControl"):EditControl({"TOPLEFT",self.controls.editWarcriesLabel,"TOPLEFT"}, {0, 18, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.editWarcries.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.editWarcries.height = function()
-		return (self.controls.editWarcries.hasFocus and theme.bufferHeightLeft() or theme.bufferHeightSmall)
-	end
-	self.controls.editWarcries.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleWarcries = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editWarcriesLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "")
-	self.controls.simpleWarcries.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.editLinksLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editWarcriesLabel,"BOTTOMLEFT"}, {0, 8, 0, theme.stringHeight}, "^7Link Skills")
-	self.controls.editLinksLabel.y = function()
-		return self.controls.ShowAdvanceTools.state and (self.controls.editWarcries.height() + 8) or (theme.lineCounter(self.controls.simpleWarcries.label) + 4)
-	end
-	self.controls.editLinks = new("EditControl"):EditControl({"TOPLEFT",self.controls.editLinksLabel,"TOPLEFT"}, {0, 18, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.editLinks.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.editLinks.height = function()
-		return (self.controls.editLinks.hasFocus and theme.bufferHeightLeft() or theme.bufferHeightSmall)
-	end
-	self.controls.editLinks.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleLinks = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editLinksLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "")
-	self.controls.simpleLinks.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.editPartyMemberStatsLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.notesDesc,"TOPRIGHT"}, {8, 0, 0, theme.stringHeight}, "^7Party Member Stats")
-	self.controls.editPartyMemberStats = new("EditControl"):EditControl({"TOPLEFT",self.controls.editPartyMemberStatsLabel,"BOTTOMLEFT"}, {0, 2, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.editPartyMemberStats.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.editPartyMemberStats.height = function()
-		return (self.controls.editPartyMemberStats.hasFocus and (self.height - theme.bufferHeightRight) or theme.bufferHeightSmall)
-	end
-	self.controls.editPartyMemberStats.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.enemyCondLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editPartyMemberStatsLabel,"BOTTOMLEFT"}, {0, 8, 0, theme.stringHeight}, "^7Enemy Conditions")
-	self.controls.enemyCondLabel.y = function()
-		return self.controls.ShowAdvanceTools.state and (self.controls.editPartyMemberStats.height() + 8) or 4
-	end
-	self.controls.enemyCond = new("EditControl"):EditControl({"TOPLEFT",self.controls.enemyCondLabel,"BOTTOMLEFT"}, {0, 2, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.enemyCond.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.enemyCond.height = function()
-		return (self.controls.enemyCond.hasFocus and (self.height - theme.bufferHeightRight) or theme.bufferHeightSmall)
-	end
-	self.controls.enemyCond.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleEnemyCond = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.enemyCondLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "^7---------------------------\n")
-	self.controls.simpleEnemyCond.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.enemyModsLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.enemyCondLabel,"BOTTOMLEFT"}, {0, 8, 0, theme.stringHeight}, "^7Enemy Modifiers")
-	self.controls.enemyModsLabel.y = function()
-		return self.controls.ShowAdvanceTools.state and (self.controls.enemyCond.height() + 8) or (theme.lineCounter(self.controls.simpleEnemyCond.label) + 4)
-	end
-	self.controls.enemyMods = new("EditControl"):EditControl({"TOPLEFT",self.controls.enemyModsLabel,"BOTTOMLEFT"}, {0, 2, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.enemyMods.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.enemyMods.height = function()
-		return (self.controls.enemyMods.hasFocus and (self.height - theme.bufferHeightRight) or theme.bufferHeightSmall)
-	end
-	self.controls.enemyMods.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleEnemyMods = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.enemyModsLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "\n")
-	self.controls.simpleEnemyMods.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-
-	self.controls.editCursesLabel = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.enemyModsLabel,"BOTTOMLEFT"}, {0, 8, 0, theme.stringHeight}, "^7Curses")
-	self.controls.editCursesLabel.y = function()
-		return self.controls.ShowAdvanceTools.state and (self.controls.enemyMods.height() + 8) or (theme.lineCounter(self.controls.simpleEnemyMods.label) + 4)
-	end
-	self.controls.editCurses = new("EditControl"):EditControl({"TOPLEFT",self.controls.editCursesLabel,"BOTTOMLEFT"}, {0, 2, 0, 0}, "", nil, "^%C\t\n", nil, nil, 14, true)
-	self.controls.editCurses.width = function()
-		return self.width / 2 - 16
-	end
-	self.controls.editCurses.height = function()
-		return (self.controls.enemyCond.hasFocus or self.controls.enemyMods.hasFocus or self.controls.editPartyMemberStats.hasFocus) and theme.bufferHeightSmall or (self.height - theme.bufferHeightRight)
-	end
-	self.controls.editCurses.shown = function()
-		return self.controls.ShowAdvanceTools.state
-	end
-	self.controls.simpleCurses = new("LabelControl"):LabelControl({"TOPLEFT",self.controls.editCursesLabel,"TOPLEFT"}, {0, 18, 0, theme.stringHeight}, "")
-	self.controls.simpleCurses.shown = function()
-		return not self.controls.ShowAdvanceTools.state
-	end
-	self:SelectControl(self.controls.editAuras)
 	return self
+end
+
+--- Whether there's anything from a party member
+function PartyTabClass:HasEffects()
+	for _, name in ipairs({ "editAuras", "editWarcries", "editLinks", "editPartyMemberStats", "enemyCond", "enemyMods", "editCurses" }) do
+		-- Builds without any curses still export how many they can have
+		local text = self.controls[name].buf:gsub("%-%-%- Curse Limit %-%-%-\n%d+", "")
+		if text:match("%S") then
+			return true
+		end
+	end
+	return false
+end
+
+function PartyTabClass:ResetEffects()
+	wipeTable(self.actor)
+	wipeTable(self.enemyModList)
+	self.actor = { Aura = {}, Curse = {}, Warcry = { }, Link = {}, modDB = new("ModDB"):ModDB(), output = { } }
+	self.actor.modDB.actor = self.actor
+	self.enemyModList = new("ModList"):ModList()
+	self.build.buildFlag = true
+end
+
+--- Reads all the boxes again
+function PartyTabClass:RebuildEffects()
+	self:ResetEffects()
+	self.effectsOff = false
+	self:ParseBuffs(self.actor["modDB"], self.controls.editPartyMemberStats.buf, "PartyMemberStats", self.actor["output"])
+	self:ParseBuffs(self.actor["Aura"], self.controls.editAuras.buf, "Aura", self.controls.simpleAuras)
+	self:ParseBuffs(self.actor["Curse"], self.controls.editCurses.buf, "Curse", self.controls.simpleCurses)
+	self:ParseBuffs(self.actor["Warcry"], self.controls.editWarcries.buf, "Warcry", self.controls.simpleWarcries)
+	self:ParseBuffs(self.actor["Link"], self.controls.editLinks.buf, "Link", self.controls.simpleLinks)
+	self:ParseBuffs(self.enemyModList, self.controls.enemyCond.buf, "EnemyConditions")
+	self:ParseBuffs(self.enemyModList, self.controls.enemyMods.buf, "EnemyMods", self.controls.simpleEnemyMods)
+end
+
+-- "OnlyAppliesToSelf" -> "Only Applies To Self"
+local function addSpaces(name)
+	return (name:gsub("(%l)(%u)", "%1 %2"))
+end
+
+--- What the party gives, in groups that have something in them
+---@return {title: string, lines: string[]}[]
+function PartyTabClass:GetEffectGroups()
+	local controls = self.controls
+	local groups = { }
+	for _, group in ipairs({
+		{ "Auras and buffs", controls.simpleAuras.label },
+		{ "Warcries", controls.simpleWarcries.label },
+		{ "Link skills", controls.simpleLinks.label },
+		{ "Curses on the enemy", controls.simpleCurses.label },
+		{ "The enemy is", (controls.enemyCond.buf:gsub("[%w:]*Condition:", "")) },
+		{ "Other effects on the enemy", controls.simpleEnemyMods.label },
+	}) do
+		local lines = { }
+		for line in StripEscapes(group[2]):gmatch("[^\n]+") do
+			if line:match("%w") then
+				t_insert(lines, addSpaces(line))
+			end
+		end
+		if lines[1] then
+			t_insert(groups, { title = group[1], lines = lines })
+		end
+	end
+	if controls.editPartyMemberStats.buf:match("%S") then
+		t_insert(groups, { title = "Stats", lines = { "Their stats, for effects of yours that depend on a party member" } })
+	end
+	return groups
+end
+
+--- The two panels, behind the controls
+function PartyTabClass:DrawPanels()
+	local x, y, width = self.x + 16, self.y + 16, self.width - 32
+	Theme:Box(x, y, width, 160, "panel", "line")
+	DrawString(x + 14, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "Add a party member")
+	DrawString(x + 14, y + 40, "LEFT", 16, "VAR", "^7Playing with someone who supports you? Add their auras, curses and warcries to your numbers.")
+	DrawString(x + 14, y + 62, "LEFT", 14, "VAR", Theme.mutedCode .. "They have to tick \"Include party support effects\" on their Import / Export page before they create the link or code.")
+
+	local top = y + 174
+	local height = self.y + self.height - 16 - top
+	Theme:Box(x, top, width, height, "panel", "line")
+	DrawString(x + 14, top + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "What your party gives you")
+	local scrollBar = self.controls.scrollBar
+	if self.controls.ShowAdvanceTools.state then
+		return
+	elseif not self:HasEffects() then
+		DrawString(x + 14, top + 44, "LEFT", 16, "VAR", "^7Nothing yet. Your numbers are for playing alone.")
+		return
+	end
+	local areaY = top + 40 + (self.controls.importCodeDestination:IsShown() and 30 or 0)
+	local areaHeight = self.y + self.height - 17 - areaY
+	SetViewport(x + 1, areaY, width - 2, areaHeight)
+	local columnWidth, columns = 400, math.max(math.floor((width - 14) / 400), 1)
+	local columnY = { }
+	for column = 1, columns do
+		columnY[column] = 4
+	end
+	if self.effectsOff then
+		DrawString(13, 4 - scrollBar.offset, "LEFT", 16, "VAR", Theme.badCode .. "Turned off, so your numbers are for playing alone.")
+		for column = 1, columns do
+			columnY[column] = 32
+		end
+	end
+	for _, group in ipairs(self:GetEffectGroups()) do
+		local column = 1
+		for other = 2, columns do
+			if columnY[other] < columnY[column] then
+				column = other
+			end
+		end
+		local lineX, lineY = 13 + (column - 1) * columnWidth, columnY[column] - scrollBar.offset
+		DrawString(lineX, lineY, "LEFT", 14, "VAR", Theme.mutedCode .. group.title)
+		lineY = lineY + 20
+		for _, line in ipairs(group.lines) do
+			-- What doesn't fit is in the boxes for editing by hand
+			local cut = DrawStringCursorIndex(16, "VAR", line, columnWidth - 40, 0)
+			DrawString(lineX, lineY, "LEFT", 16, "VAR", (self.effectsOff and Theme.mutedCode or "^7") .. (cut <= #line and line:sub(1, cut - 1) .. "..." or line))
+			lineY = lineY + 20
+		end
+		columnY[column] = lineY + scrollBar.offset + 14
+	end
+	SetViewport()
+	scrollBar.y = areaY - self.y
+	scrollBar.height = areaHeight
+	scrollBar:SetContentDimension(math.max(unpack(columnY)), areaHeight)
 end
 
 function PartyTabClass:Load(xml, fileName)
@@ -703,8 +701,18 @@ function PartyTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 	self:ProcessControlsInput(inputEvents, viewPort)
+	for _, event in ipairs(inputEvents) do
+		if event.type == "KeyUp" and self.controls.scrollBar:IsShown() then
+			if self.controls.scrollBar:IsScrollDownKey(event.key) then
+				self.controls.scrollBar:Scroll(1)
+			elseif self.controls.scrollBar:IsScrollUpKey(event.key) then
+				self.controls.scrollBar:Scroll(-1)
+			end
+		end
+	end
 
 	main:DrawBackground(viewPort)
+	self:DrawPanels()
 
 	self:DrawControls(viewPort)
 
@@ -747,19 +755,12 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 			end
 		end
 		if label then
-			local count = 0
-			label.label = "^7---------------------------"
+			label.label = ""
 			for modName, modList in pairs(enemyModList) do
 				label.label = label.label.."\n"..modName..":"
-				count = count + 1
 				for _, mod in ipairs(modList) do
-					label.label = label.label.." "..(mod[1] and "True" or mod[1]).." "..(mod[2] == "FLAG" and "" or mod[2])..", "
+					label.label = label.label.." "..(mod[2] == "FLAG" and "yes" or tostring(mod[1]).." "..mod[2]:lower())
 				end
-			end
-			if count > 0 then
-				label.label = label.label.."\n---------------------------\n"
-			else
-				label.label = label.label.."\n"
 			end
 		end
 	elseif buffType == "PartyMemberStats" then
@@ -901,7 +902,7 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 		if label then
 			if buffType == "Aura" then
 				local labelList = {}
-				label.label = "^7---------------------------\n"
+				label.label = ""
 				for aura, auraMod in pairs(list["Aura"] or {}) do
 					if aura ~= "Vaal" then
 						t_insert(labelList, aura..": "..auraMod.effectMult.."%\n")
@@ -929,23 +930,18 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 				if #labelList > 0 then
 					table.sort(labelList)
 					label.label = label.label..table.concat(labelList)
-					label.label = label.label.."---------------------------\n"
 				end
 				if list["extraAura"] and list["extraAura"]["extraAura"] then
-					label.label = label.label.."extraAuras:\n"
 					for _, auraMod in ipairs(list["extraAura"]["extraAura"].modList) do
 						label.label = label.label.."  "..(auraMod.type == "FLAG" and "" or (auraMod.type.." "))..auraMod.name..": "..tostring(auraMod.value).."\n"
 					end
-					label.label = label.label.."---------------------------\n"
 				end
 				if list["otherEffects"] then
-					label.label = label.label.."otherEffects:\n"
 					for buffName, buff in pairs(list["otherEffects"]) do
 						for _, auraMod in ipairs(list["otherEffects"][buffName].modList) do
 							label.label = label.label.."  "..(auraMod.type == "FLAG" and "" or (auraMod.type.." "))..auraMod.name..": "..tostring(auraMod.value).."\n"
 						end
 					end
-					label.label = label.label.."---------------------------\n"
 				end
 			elseif buffType == "Warcry" then
 				local labelList = {}
@@ -954,7 +950,7 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 				end
 				if #labelList > 0 then
 					table.sort(labelList)
-					label.label = "^7---------------------------\n"..table.concat(labelList).."---------------------------\n"
+					label.label = table.concat(labelList)
 				else
 					label.label = ""
 				end
@@ -965,7 +961,7 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 				end
 				if #labelList > 0 then
 					table.sort(labelList)
-					label.label = "^7---------------------------\n"..table.concat(labelList).."---------------------------\n"
+					label.label = table.concat(labelList)
 				else
 					label.label = ""
 				end
@@ -976,7 +972,7 @@ function PartyTabClass:ParseBuffs(list, buf, buffType, label)
 				end
 				if #labelList > 0 then
 					table.sort(labelList)
-					label.label = "^7---------------------------\n"..table.concat(labelList).."---------------------------\n"
+					label.label = table.concat(labelList)
 				else
 					label.label = ""
 				end

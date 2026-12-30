@@ -3,6 +3,7 @@
 -- Module: Config Tab
 -- Configuration tab for the current build.
 --
+local s_format = string.format
 local t_insert = table.insert
 local t_remove = table.remove
 local m_min = math.min
@@ -128,6 +129,20 @@ function CustomModBlockClass:Draw(viewPort)
 	self:GetSize()
 	self:DrawControls(viewPort)
 end
+-- Options that set the scene for every build, so they're always listed
+local alwaysListed = { resistancePenalty = true, enemyLevel = true, enemyIsBoss = true }
+-- Options for fine tuning. Most of them would change the numbers, but few players need them.
+local fineTuning = {
+	ailmentMode = true, cooldownMode = true, physMode = true, lifeRegenMode = true, resourceGainMode = true, EHPUnluckyWorstOf = true,
+	DisableEHPGainOnBlock = true, armourCalculationMode = true, warcryMode = true, EVBypass = true, ignoreItemDisablers = true, ignoreJewelLimits = true,
+	enemyPhysicalReduction = true, enemyLightningResist = true, enemyColdResist = true, enemyFireResist = true, enemyChaosResist = true, enemyMaxResist = true,
+	enemyBlockChance = true, enemyEvasion = true, enemyArmour = true, presetBossSkills = true, enemyDamageRollRange = true, enemyDamageType = true,
+	enemySpeed = true, enemyMultiplierPvpDamage = true, enemyCritChance = true, enemyCritDamage = true, enemyPhysicalDamage = true, enemyPhysicalOverwhelm = true,
+	enemyLightningDamage = true, enemyLightningPen = true, enemyColdDamage = true, enemyColdPen = true, enemyFireDamage = true, enemyFirePen = true, enemyChaosDamage = true,
+}
+-- How long to spend on trying options each frame, in milliseconds
+local firstTryTime, laterTryTime = 60, 12
+
 ---@class ConfigTab: UndoHandler, ControlHost, Control
 local ConfigTabClass = newClass("ConfigTab", "UndoHandler", "ControlHost", "Control")
 
@@ -159,6 +174,12 @@ function ConfigTabClass:ConfigTab(build)
 	self.conditionSources = { }
 
 	self.toggleConfigs = false
+	-- Whether the options are eligible for the build, by option name
+	self.isEligible = { }
+	-- Options that change the build's damage or hit pool, by option name. Not known until the tab is first drawn.
+	self.matters = nil
+	-- Also list the options for this build that change neither
+	self.showTuckedAway = false
 
 	-- A misc calculator function which is updated by the build when it is rebuilt
 	---@type fun(): table
@@ -191,6 +212,11 @@ function ConfigTabClass:ConfigTab(build)
 		local cur = varData.var and self.configSets[self.activeConfigSetId].input[varData.var]
 		return cur ~= nil and cur ~= self:GetDefaultState(varData.var, type(cur))
 	end
+	self.isTuckedAway = function(varData)
+		return self.matters ~= nil and not self.showTuckedAway and not self.toggleConfigs and not self.showChangedOnly
+			and varData.var ~= nil and varData.type ~= "text" and not alwaysListed[varData.var] and not self.matters[varData.var]
+			and not isChanged(varData) and not self.controls.search.buf:match("%S")
+	end
 	self.controls.showLabel = new("LabelControl"):LabelControl({ "LEFT", self.controls.search, "RIGHT" }, { 14, 0, 0, 16 }, "^7Show:")
 	self.controls.showRelevant = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showLabel, "RIGHT" }, { 6, 0, 110, 20 }, "For this build", function()
 		self.toggleConfigs = false
@@ -199,7 +225,7 @@ function ConfigTabClass:ConfigTab(build)
 	self.controls.showRelevant.locked = function()
 		return not self.toggleConfigs and not self.showChangedOnly
 	end
-	self.controls.showRelevant.tooltipText = "Options that make a difference to your skills, items and passives"
+	self.controls.showRelevant.tooltipText = "Options that change your damage or hit pool.\nThe others that fit your build are behind the button below the list."
 	self.controls.showChanged = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.showRelevant, "RIGHT" }, { 4, 0, 110, 20 }, function()
 		local count = 0
 		for _, varData in ipairs(varList) do
@@ -242,6 +268,23 @@ function ConfigTabClass:ConfigTab(build)
 	end)
 	self.controls.untickFromBuild.shown = function()
 		return self:GetTickedFromBuildCount() > 0
+	end
+
+	self.controls.showTuckedAway = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.search, "BOTTOMLEFT" }, { 0, 0, 360, 24 }, function()
+		if self.showTuckedAway then
+			return "Show fewer options"
+		elseif self.trying and self.trying.first then
+			return "Finding the options that change your numbers..."
+		end
+		return s_format("Show %d more options", self.tuckedAwayCount or 0)
+	end, function()
+		self.showTuckedAway = not self.showTuckedAway
+	end)
+	self.controls.showTuckedAway.textHeight = 16
+	self.controls.showTuckedAway.tooltipText = "^7Fine tuning, and options that wouldn't change your main skill's damage or your hit pool."
+	self.controls.showTuckedAway.shown = function()
+		return self.matters ~= nil and not self.toggleConfigs and not self.showChangedOnly and not self.controls.search.buf:match("%S")
+			and (self.showTuckedAway or (self.tuckedAwayCount or 0) > 0)
 	end
 
 	local function isCollapsed(section)
@@ -321,6 +364,19 @@ function ConfigTabClass:ConfigTab(build)
 				return out
 			end
 			return ifFunc(ifOption)
+		end
+	end
+
+	-- A heading is only of use with one of its options below it
+	local function hasListedOption(heading)
+		local index = isValueInArray(varList, heading)
+		for i = index + 1, #varList do
+			local varData = varList[i]
+			if varData.section or not varData.var or varData.ifSkill ~= heading.ifSkill then
+				return false
+			elseif self.isEligible[varData.var]() and not self.isTuckedAway(varData) then
+				return true
+			end
 		end
 	end
 
@@ -950,11 +1006,17 @@ function ConfigTabClass:ConfigTab(build)
 
 			local ownSection = lastSection
 			local eligibleShown = control.shown
+			local function isEligible()
+				return type(eligibleShown) == "boolean" and eligibleShown or type(eligibleShown) == "function" and eligibleShown()
+			end
+			if varData.var then
+				self.isEligible[varData.var] = isEligible
+			end
 			control.shown = function()
-				if isCollapsed(ownSection) or self.showChangedOnly and not isChanged(varData) then
+				if isCollapsed(ownSection) or self.showChangedOnly and not isChanged(varData) or self.isTuckedAway(varData) or not isEligible() then
 					return false
 				end
-				return type(eligibleShown) == "boolean" and eligibleShown or eligibleShown()
+				return varData.var ~= nil or not self.matters or self.showTuckedAway or self.toggleConfigs or hasListedOption(varData)
 			end
 
 			t_insert(self.controls, control)
@@ -983,6 +1045,98 @@ end
 -- A collapsed section hides its contents, unless a search is active
 function ConfigTabClass:IsSectionCollapsed(section)
 	return section.collapsed and not self.controls.search.buf:match("%S")
+end
+
+--- Values to try for an option, to see if it matters
+local function getOtherValues(varData, cur)
+	if varData.type == "check" then
+		return { not cur }
+	elseif varData.type == "list" then
+		local values = { }
+		for _, entry in ipairs(varData.list) do
+			if entry.val ~= cur then
+				t_insert(values, entry.val)
+			end
+		end
+		return values
+	end
+	return { (tonumber(cur) or 0) + 1, (tonumber(cur) or 0) + 10 }
+end
+
+--- Whether an option changes the main skill's damage or the hit pool. Leaves the build as it was.
+function ConfigTabClass:DoesOptionMatter(varData, calcFunc, base)
+	local build = self.build
+	local configSet = self.configSets[self.activeConfigSetId]
+	local input, buildFlag = configSet.input, build.buildFlag
+	local ownValue, placeholder = input[varData.var], copyTable(configSet.placeholder)
+	local function differs(output, key)
+		local old, new = base[key] or 0, output[key] or 0
+		return math.abs(new - old) > math.abs(old) * 0.0005
+	end
+	local matters = false
+	for _, value in ipairs(getOtherValues(varData, ownValue or self:GetDefaultState(varData.var))) do
+		input[varData.var] = value
+		self:BuildModList()
+		local output = calcFunc()
+		if differs(output, "CombinedDPS") or differs(output, "TotalEHP") or output.Minion and base.Minion and output.Minion.CombinedDPS ~= base.Minion.CombinedDPS then
+			matters = true
+			break
+		end
+	end
+	input[varData.var] = ownValue
+	self:BuildModList()
+	configSet.placeholder = placeholder
+	self.placeholder = placeholder
+	build.buildFlag = buildFlag
+	return matters
+end
+
+--- Finds out bit by bit which options matter, again after every change to the build.
+--- While the tab is open options are only added, so that none disappears from under the mouse.
+function ConfigTabClass:UpdateMatters()
+	local build = self.build
+	local now = GetTime()
+	local justOpened = not self.lastDraw or now - self.lastDraw > 1000
+	self.lastDraw = now
+	if build.buildFlag or not build.calcsTab.mainEnv or self.toggleConfigs or self.showChangedOnly then
+		return
+	end
+	local key = build.outputRevision .. ":" .. self.activeConfigSetId
+	if self.triedKey ~= key then
+		self.triedKey = key
+		local first = not self.matters
+		local fresh = justOpened or self.trying and self.trying.fresh or first
+		self.matters = self.matters or { }
+		self.trying = { queue = { }, found = { }, next = 1, first = first or self.trying and self.trying.first, fresh = fresh }
+		self.trying.calcFunc, self.trying.base = build.calcsTab:GetMiscCalculator()
+		for _, varData in ipairs(varList) do
+			if varData.var and varData.type ~= "text" and not fineTuning[varData.var] and not alwaysListed[varData.var] and self.isEligible[varData.var] and self.isEligible[varData.var]() then
+				t_insert(self.trying.queue, varData)
+			end
+		end
+	end
+	local trying = self.trying
+	if not trying then
+		return
+	end
+	local start = GetTime()
+	while trying.queue[trying.next] do
+		local varData = trying.queue[trying.next]
+		trying.next = trying.next + 1
+		trying.found[varData.var] = self:DoesOptionMatter(varData, trying.calcFunc, trying.base) or nil
+		if GetTime() - start >= (trying.first and firstTryTime or laterTryTime) then
+			break
+		end
+	end
+	if not trying.queue[trying.next] then
+		if not trying.fresh then
+			for var in pairs(self.matters) do
+				trying.found[var] = true
+			end
+		end
+		self.matters = trying.found
+		self.trying = nil
+	end
 end
 
 function ConfigTabClass:Load(xml, fileName)
@@ -1218,6 +1372,14 @@ function ConfigTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 
+	self:UpdateMatters()
+	self.tuckedAwayCount = 0
+	for _, varData in ipairs(varList) do
+		if varData.var and self.isTuckedAway(varData) and self.isEligible[varData.var] and self.isEligible[varData.var]() then
+			self.tuckedAwayCount = self.tuckedAwayCount + 1
+		end
+	end
+
 	local maxCol = m_floor((viewPort.width - 10) / 370)
 	local maxColY = 0
 	local colY = { 0 }
@@ -1260,6 +1422,19 @@ function ConfigTabClass:Draw(viewPort, inputEvents)
 			colY[col] = colY[col] + height + 18
 			maxColY = m_max(maxColY, colY[col])
 		end
+	end
+
+	-- Below the shortest column
+	if self.controls.showTuckedAway:IsShown() then
+		local col = 1
+		for c = 2, maxCol do
+			if (colY[c] or 0) < colY[col] and (colY[c] or 0) > 0 then
+				col = c
+			end
+		end
+		self.controls.showTuckedAway.x = 2 + (col - 1) * 370
+		self.controls.showTuckedAway.y = colY[col] + 14
+		maxColY = m_max(maxColY, colY[col] + 42)
 	end
 
 	local newSetList = { }
