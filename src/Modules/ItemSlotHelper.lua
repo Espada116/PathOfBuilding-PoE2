@@ -51,7 +51,7 @@ function M.DrawViewer(itemsTab, nodeId, x, y, w, h, radiusIndex)
 	SetDrawColor(1, 1, 1, 0.2)
 	if ringRadius then
 		local size = ringRadius / scale
-		Theme:Set("gilt")
+		Theme:Set("accent")
 		DrawImage(viewer.ring, w / 2 - size, h / 2 - size, size * 2, size * 2)
 	else
 		-- draw crosshair

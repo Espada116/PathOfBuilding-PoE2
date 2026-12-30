@@ -473,11 +473,11 @@ end
 
 function GuideTabClass:DrawBest(x, y, width)
 	Theme:Box(x, y, width, bestHeight - 14, "panel", "line")
-	DrawString(x + columnPadding, y + 9, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "Biggest gains")
+	DrawString(x + columnPadding, y + 9, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "Biggest gains")
 	local group = self.build.skillsTab.socketGroupList[self.build.mainSocketGroup]
 	local skill = group and group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
 	local note = "Each change on its own, on top of what you have now" .. (skill and ". DPS is for " .. skill.activeEffect.grantedEffect.name .. "." or ".")
-	local noteX = x + columnPadding + DrawStringWidth(20, "FONTIN SC", "Biggest gains") + 14
+	local noteX = x + columnPadding + DrawStringWidth(20, Theme.headingFont, "Biggest gains") + 14
 	if noteX + DrawStringWidth(14, "VAR", note) < x + width - columnPadding then
 		DrawString(noteX, y + 14, "LEFT", 14, "VAR", Theme.mutedCode .. note)
 	end
@@ -527,10 +527,10 @@ function GuideTabClass:DrawHeader()
 	local x, y = self.x + 16, self.y + 50
 	if self.guide then
 		local name = self.guide.name ~= "" and self.guide.name or "Build guide"
-		DrawString(x, y, "LEFT", 24, "FONTIN SC", Theme.giltCode .. name)
+		DrawString(x, y, "LEFT", 24, Theme.headingFont, Theme.headingCode .. name)
 		local class = self.guide.ascendancy or self.guide.class
 		if class then
-			DrawString(x + DrawStringWidth(24, "FONTIN SC", name) + 12, y + 7, "LEFT", 16, "VAR", Theme.mutedCode .. class)
+			DrawString(x + DrawStringWidth(24, Theme.headingFont, name) + 12, y + 7, "LEFT", 16, "VAR", Theme.mutedCode .. class)
 		end
 	end
 	if self.errMsg then
@@ -550,7 +550,7 @@ function GuideTabClass:DrawIntro()
 		DrawString(x, y, "LEFT", 16, "VAR", "^7Getting the guide from Mobalytics...")
 		return
 	end
-	DrawString(x, y, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Following a guide?")
+	DrawString(x, y, "LEFT", 24, Theme.headingFont, Theme.headingCode .. "Following a guide?")
 	y = y + 36
 	for _, line in ipairs({
 		"Paste its link above to see what your character still needs: items and their stats, skills and supports, and passives.",
@@ -594,7 +594,7 @@ function GuideTabClass:DrawColumns(viewPort)
 	for index, column in ipairs(columns) do
 		local x = 16 + (index - 1) * (columnWidth + columnGap)
 		Theme:Box(x, y, columnWidth, columnHeight, "panel", "line")
-		DrawString(x + columnPadding, y + 9, "LEFT", 20, "FONTIN SC", Theme.giltCode .. column.title)
+		DrawString(x + columnPadding, y + 9, "LEFT", 20, Theme.headingFont, Theme.headingCode .. column.title)
 		if column.total > 0 then
 			local finished = column.done == column.total
 			DrawString(x + columnWidth - columnPadding, y + 12, "RIGHT_X", 16, "VAR", (finished and doneCode or "^7") .. s_format("%d of %d done", column.done, column.total))

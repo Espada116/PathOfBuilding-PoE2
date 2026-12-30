@@ -122,14 +122,14 @@ function BuildAdviceClass:Draw(viewPort)
 
 	-- Heading
 	local title = self.started and "What to improve" or "Next steps"
-	DrawString(x + 10, y + 5, "LEFT", 16, "FONTIN SC", Theme.giltCode..title)
-	DrawString(x + 18 + DrawStringWidth(16, "FONTIN SC", title), y + 6, "LEFT", 14, "VAR", Theme.mutedCode..#self.advice)
+	DrawString(x + 10, y + 5, "LEFT", 16, Theme.headingFont, Theme.headingCode..title)
+	DrawString(x + 18 + DrawStringWidth(16, Theme.headingFont, title), y + 6, "LEFT", 14, "VAR", Theme.mutedCode..#self.advice)
 	DrawString(x + width - 10, y + 6, "RIGHT_X", 14, "VAR", (part == "HEADER" and "^7" or Theme.mutedCode)..(self.collapsed and "Show" or "Hide"))
 	if self.collapsed then
 		return
 	end
 
-	-- Lines, each with a mark in red for problems and in gilt for suggestions
+	-- Lines, each with a mark in red for problems and in the accent colour for suggestions
 	local rowY = y + headerHeight
 	for row = 1, self:GetRowCount() do
 		local entry = self.advice[row]
@@ -138,7 +138,7 @@ function BuildAdviceClass:Draw(viewPort)
 			Theme:Set("hover")
 			DrawImage(nil, x + 1, rowY, width - 2, rowHeight)
 		end
-		Theme:Set(entry.problem and "bad" or "gilt")
+		Theme:Set(entry.problem and "bad" or "accent")
 		DrawImage(nil, x + 10, rowY + 7, 6, 6)
 		local modeWidth = DrawStringWidth(14, "VAR", entry.modeName)
 		DrawString(x + 24, rowY + 3, "LEFT", 14, "VAR", "^7"..fit(entry.text, 14, width - 46 - modeWidth))

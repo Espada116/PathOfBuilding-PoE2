@@ -239,7 +239,7 @@ function ListClass:Draw(viewPort, noTooltip)
 			if isDropTarget and (self.showRowSeparators or value == ttValue) then
 				rowFill = "dropFill"
 			elseif value == self.selValue then
-				rowFill = "giltFill"
+				rowFill = "accentFill"
 			elseif value == ttValue then
 				rowFill = "raised"
 			elseif self.showRowSeparators and index % 2 == 0 then

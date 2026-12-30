@@ -43,17 +43,15 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 	local enabled = self:IsEnabled()
 	local mOver = self:IsMouseOver()
 	local ticked = self.state and not self.checkImage
-	Theme:Box(x, y, size, size, not enabled and "panel" or mOver and "hover" or ticked and "giltFill" or "field", Theme:Outline(enabled, mOver))
-	if enabled and not mOver and (ticked or self.borderFunc) then
-		if self.borderFunc then
+	if enabled and ticked and not self.borderFunc then
+		Theme:Box(x, y, size, size, mOver and "accentHover" or "accent", nil, 4)
+	else
+		if enabled and self.borderFunc and not mOver then
 			SetDrawColor(self.borderFunc())
 		else
-			Theme:Set("gilt")
+			Theme:Set(Theme:Outline(enabled, mOver))
 		end
-		DrawImage(nil, x + 1, y, size - 2, 1)
-		DrawImage(nil, x + 1, y + size - 1, size - 2, 1)
-		DrawImage(nil, x, y + 1, 1, size - 2)
-		DrawImage(nil, x + size - 1, y + 1, 1, size - 2)
+		Theme:Outlined(x, y, size, size, not enabled and "panel" or mOver and "hover" or ticked and "accentFill" or "field", 4)
 	end
 	if self.checkImage then
 		if self.state then
@@ -70,7 +68,7 @@ function CheckBoxClass:Draw(viewPort, noTooltip)
 		DrawImage(self.checkImage.handle, x + 1, y + 1, size - 2, size - 2, unpack(self.checkImage))
 	else
 		if self.state then
-			Theme:Set(enabled and "gilt" or "disabled")
+			Theme:Set(not enabled and "disabled" or self.borderFunc and "accent" or "onAccent")
 			main:DrawCheckMark(x + size/2, y + size/2, size * 0.8)
 		end
 	end

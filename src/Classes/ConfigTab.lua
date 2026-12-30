@@ -902,9 +902,9 @@ function ConfigTabClass:ConfigTab(build)
 						if not shown then
 							return 	0.753, 0.502, 0.502
 						end
-						return unpack(Theme.colors.gilt)
+						return unpack(Theme.colors.accent)
 					end
-					return 0.5, 0.5, 0.5
+					return unpack(Theme.colors.line)
 				end
 			end
 
@@ -1446,7 +1446,7 @@ function ConfigTabClass:Draw(viewPort, inputEvents)
 				col = c
 			end
 		end
-		self.controls.showTuckedAway.x = 2 + (col - 1) * 370
+		self.controls.showTuckedAway.x = 10 + (col - 1) * 370
 		self.controls.showTuckedAway.y = colY[col] + 14
 		maxColY = m_max(maxColY, colY[col] + 42)
 	end

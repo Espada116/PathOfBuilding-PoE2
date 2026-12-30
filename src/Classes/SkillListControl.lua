@@ -107,7 +107,7 @@ function SkillListClass:GetRowValue(column, index, socketGroup)
 	else
 		local status = { }
 		if self.skillsTab.build.mainSocketGroup == index then
-			t_insert(status, Theme.giltCode .. "Main")
+			t_insert(status, Theme.accentCode .. "Main")
 		end
 		if not socketGroup.enabled then
 			t_insert(status, Theme.mutedCode .. "Off")

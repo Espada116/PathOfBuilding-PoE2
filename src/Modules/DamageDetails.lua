@@ -130,7 +130,7 @@ function DamageDetails.Open(build)
 	end
 
 	controls.dps = new("LabelControl"):LabelControl({ "TOPLEFT", nil, "TOPLEFT" }, { 16, 16, 0, 18 }, function()
-		return "^7Your DPS now: " .. Theme.giltCode .. formatDPS(state.dps or 0)
+		return "^7Your DPS now: " .. Theme.accentCode .. formatDPS(state.dps or 0)
 	end)
 	controls.intro = new("LabelControl"):LabelControl({ "TOPLEFT", nil, "TOPLEFT" }, { 16, 42, 0, 14 }, function()
 		if not state.rows then

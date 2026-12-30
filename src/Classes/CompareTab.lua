@@ -1864,7 +1864,7 @@ function CompareTabClass:Draw(viewPort, inputEvents)
 	if not compareEntry then
 		-- Nothing to compare with yet
 		local x = viewPort.x + 16
-		DrawString(x, viewPort.y + 16, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Compare with another build")
+		DrawString(x, viewPort.y + 16, "LEFT", 24, Theme.headingFont, Theme.headingCode .. "Compare with another build")
 		DrawString(x, viewPort.y + 52, "LEFT", 16, "VAR", "^7See your build and someone else's side by side: stats, tree, skills, items and config.")
 		DrawString(x, viewPort.y + 74, "LEFT", 16, "VAR", "^7You need a link to their build (pobb.in, Maxroll, poe.ninja and others) or a build code.")
 		DrawString(x, viewPort.y + 160, "LEFT", 16, "VAR", Theme.mutedCode .. "To follow a Mobalytics guide instead, use the Guide tab.")

@@ -202,7 +202,7 @@ function BuildListClass:GetRowValue(column, index, build)
 			end
 		end
 		if build.folderName then
-			label = Theme.giltCode .. "> " .. subPathPrefix .. build.folderName
+			label = Theme.accentCode .. "> " .. subPathPrefix .. build.folderName
 		else
 			label = subPathPrefix .. (build.buildName or "?")
 		end

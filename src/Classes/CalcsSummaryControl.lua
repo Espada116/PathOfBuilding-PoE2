@@ -113,7 +113,7 @@ function CalcsSummaryClass:Draw(viewPort)
 
 	-- Which skill this is
 	local name = actor.mainSkill.activeEffect.grantedEffect.name
-	DrawString(x + 14, y + 10, "LEFT", 22, "FONTIN SC", Theme.giltCode..name)
+	DrawString(x + 14, y + 10, "LEFT", 22, Theme.headingFont, Theme.headingCode..name)
 	local note
 	if not calcsTab:IsShowingMainSkill() then
 		note = "Not your main skill, so these numbers differ from the ones on the left."
@@ -124,7 +124,7 @@ function CalcsSummaryClass:Draw(viewPort)
 	else
 		note = "Your main skill, the same as on the left."
 	end
-	DrawString(x + 24 + DrawStringWidth(22, "FONTIN SC", name), y + 15, "LEFT", 16, "VAR", Theme.mutedCode..note)
+	DrawString(x + 24 + DrawStringWidth(22, Theme.headingFont, name), y + 15, "LEFT", 16, "VAR", Theme.mutedCode..note)
 
 	-- How its damage comes about
 	local tileX = x + 14
@@ -147,7 +147,7 @@ function CalcsSummaryClass:Draw(viewPort)
 			hoveredTile = { tile = tile, x = tileX, width = tileWidth }
 		end
 		DrawString(tileX, y + 48, "LEFT", 14, "VAR", Theme.mutedCode..tile.label)
-		DrawString(tileX, y + 66, "LEFT", 22, "VAR BOLD", (tile.strong and Theme.giltCode or "^7")..tile.value)
+		DrawString(tileX, y + 66, "LEFT", 22, "VAR BOLD", (tile.strong and Theme.accentCode or "^7")..tile.value)
 		tileX = tileX + tileWidth + 18
 		if tile.sign then
 			DrawString(tileX, y + 66, "LEFT", 22, "VAR", Theme.mutedCode..tile.sign)

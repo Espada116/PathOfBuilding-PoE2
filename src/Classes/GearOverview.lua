@@ -65,7 +65,7 @@ end
 function GearOverviewClass:Draw(rows, x, y, width, height)
 	self.x, self.y, self.width, self.height = x, y, width, height
 	local scroll = self.tab.controls.resultScroll
-	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "What each item gives you")
+	DrawString(x + padding, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "What each item gives you")
 	DrawString(x + padding, y + 36, "LEFT", 16, "VAR", "^7How much you would lose without it. The top ones give you the least, so start looking there.")
 	if not self.search:UpdateWorth(rows, 20) then
 		self.rows = { }
@@ -109,14 +109,14 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 		if row.worth then
 			if isFirst then
 				isFirst = false
-				DrawString(textX + DrawStringWidth(14, "VAR", row.label) + 12, top + 27, "LEFT", 14, "VAR", Theme.giltCode .. "Gives least")
+				DrawString(textX + DrawStringWidth(14, "VAR", row.label) + 12, top + 27, "LEFT", 14, "VAR", Theme.accentCode .. "Gives least")
 			end
 			for column, value in ipairs({ row.worth.dps, row.worth.pool }) do
 				local columnX = column == 1 and dpsX or poolX
 				DrawString(columnX, top + 11, "RIGHT_X", 16, "VAR", describe(value))
 				Theme:Set("line")
 				DrawImage(nil, columnX - columnWidth, top + 34, columnWidth, 3)
-				Theme:Set(value < 0 and "bad" or "gilt")
+				Theme:Set(value < 0 and "bad" or "accent")
 				DrawImage(nil, columnX - columnWidth, top + 34, m_min(m_max(m_abs(value), 0), 100) / 100 * columnWidth, 3)
 			end
 		end

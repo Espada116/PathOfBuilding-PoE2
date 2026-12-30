@@ -3,6 +3,8 @@
 -- Class: Button Control
 -- Basic button control.
 --
+local m_floor = math.floor
+
 ---@class ButtonControl: Control, TooltipHost
 local ButtonClass = newClass("ButtonControl", "Control", "TooltipHost")
 
@@ -45,18 +47,21 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	local mOver = self:IsMouseOver()
 	local locked = self:GetProperty("locked")
 	local pressed = self.clicked and mOver
-	if self.style == "TAB" then
-		-- Tabs sit flat on their bar; the selected one is underlined
-		if locked or (mOver and enabled) then
-			Theme:Set(locked and "raised" or "hover")
-			DrawImage(nil, x, y, width, height)
-		end
+	local style = self:GetProperty("style")
+	local primary = style == "PRIMARY" and enabled and not locked
+	if style == "TAB" then
+		-- Tabs are plain text; the selected one is underlined
 		if locked then
-			Theme:Set("gilt")
-			DrawImage(nil, x, y + height - 2, width, 2)
+			local textWidth = DrawStringWidth(self:GetProperty("textHeight") or 16, "VAR", self:GetProperty("label"))
+			Theme:Set("accent")
+			DrawImage(nil, m_floor(x + (width - textWidth) / 2), y + m_floor(height / 2) + 15, textWidth, 3)
 		end
-	elseif locked or (self.style == "PRIMARY" and enabled) then
-		Theme:Box(x, y, width, height, mOver and not locked and "hover" or "giltFill", "gilt")
+	elseif style == "LINK" then
+		-- Only text
+	elseif primary then
+		Theme:Box(x, y, width, height, mOver and "accentHover" or "accent")
+	elseif locked then
+		Theme:Box(x, y, width, height, "accentFill", "accent")
 	else
 		Theme:Box(x, y, width, height, not enabled and "panel" or pressed and "line" or mOver and "hover" or "raised", Theme:Outline(enabled, mOver))
 	end
@@ -74,12 +79,17 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	end
 	if not enabled then
 		Theme:Set("disabled")
-	elseif self.style == "TAB" and not locked and not mOver then
+	elseif style == "LINK" then
+		Theme:Set(mOver and "accentHover" or "accent")
+	elseif style == "TAB" and not locked and not mOver then
 		Theme:Set("muted")
 	else
-		Theme:Set("text")
+		Theme:Set(primary and "onAccent" or "text")
 	end
 	local label = self:GetProperty("label")
+	if primary then
+		label = StripEscapes(label)
+	end
 	if label == "+" then
 		DrawImage(nil, x + width * 0.2, y + height * 0.45, width * 0.6, height * 0.1)
 		DrawImage(nil, x + width * 0.45, y + height * 0.2, width * 0.1, height * 0.6)
@@ -91,13 +101,18 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	else
 		local overSize = self.overSizeText or 0
 		-- Text height can be fixed so that taller buttons get padding rather than larger text
-		local textHeight = self.textHeight or height - 4 + overSize * 2
-		DrawString(x + width / 2, y + math.floor((height - textHeight) / 2), "CENTER_X", textHeight, "VAR", label)
+		local textHeight = self:GetProperty("textHeight") or height - 4 + overSize * 2
+		DrawString(x + width / 2, y + m_floor((height - textHeight) / 2), "CENTER_X", textHeight, primary and "VAR BOLD" or "VAR", label)
 	end
 	if mOver then
 		if not noTooltip or self.forceTooltip then
 			SetDrawLayer(nil, 100)
-			self:DrawTooltip(x, y, width, height, viewPort)
+			if self:GetProperty("style") == "TAB" then
+				-- Below the tab, so that it doesn't cover the other tabs
+				self:DrawTooltip(x - 5, y + height + 4, 0, height, viewPort)
+			else
+				self:DrawTooltip(x, y, width, height, viewPort)
+			end
 			SetDrawLayer(nil, 0)
 		end
 		if self.onHover ~= nil then

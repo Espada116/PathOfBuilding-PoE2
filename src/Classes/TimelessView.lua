@@ -81,7 +81,7 @@ function TimelessViewClass:TimelessView(tab)
 		end
 		tooltip.maxWidth = 420
 		if name and name.keystone then
-			tooltip:AddLine(16, "^7With this name on it, the jewel turns a keystone around it into " .. Theme.giltCode .. name.keystone.dn)
+			tooltip:AddLine(16, "^7With this name on it, the jewel turns a keystone around it into " .. Theme.accentCode .. name.keystone.dn)
 			for _, line in ipairs(name.keystone.sd or { }) do
 				tooltip:AddLine(14, colorCodes.MAGIC .. line)
 			end
@@ -314,7 +314,7 @@ local function getColor(gain)
 	elseif gain.dps < 0.05 and gain.pool < 0.05 then
 		return "bad"
 	end
-	return "gilt"
+	return "accent"
 end
 
 function TimelessViewClass:AddCell(x, y, width, height, options)
@@ -491,7 +491,7 @@ function TimelessViewClass:DrawChart(options, x, y, width, height)
 
 	-- What the colours mean
 	local legendX, legendY = areaX, y + height - 30
-	for _, entry in ipairs({ { "drop", "Better" }, { "gilt", "One up, one down" }, { "bad", "Worse" } }) do
+	for _, entry in ipairs({ { "drop", "Better" }, { "accent", "One up, one down" }, { "bad", "Worse" } }) do
 		self:DrawDot(legendX + 6, legendY + 7, dotSize, entry[1])
 		DrawString(legendX + 16, legendY, "LEFT", 14, "VAR", "^7" .. entry[2])
 		legendX = legendX + 30 + DrawStringWidth(14, "VAR", entry[2])
@@ -521,7 +521,7 @@ function TimelessViewClass:DrawList(options, x, y, width, height)
 				DrawImage(nil, 0, top, width, rowHeight - 1)
 			end
 			if self.picked[option] then
-				Theme:Set("gilt")
+				Theme:Set("accent")
 				DrawImage(nil, 0, top, 3, rowHeight - 1)
 			end
 			Theme:Set("lineSoft")
@@ -565,12 +565,12 @@ function TimelessViewClass:DrawStats(pool, x, y, width, height)
 			local hovered = inside and self:AddCell(x + left, y + top, boxWidth, boxHeight, { entry = entry, onClick = function()
 				self:Want(entry.name, 1)
 			end })
-			Theme:Box(left, top, boxWidth, boxHeight, count and "giltFill" or hovered and "bar" or "field", count and "gilt" or hovered and "line" or "lineSoft")
+			Theme:Box(left, top, boxWidth, boxHeight, count and "accentFill" or hovered and "bar" or "field", count and "accent" or hovered and "line" or "lineSoft")
 			itemArt.DrawPassive(self.tab.build.spec.tree, entry.node, left + 5, top + 5, 38)
 			local right = left + boxWidth - 8
 			if count then
 				local text = "at least " .. count
-				DrawString(right - 24, top + 16, "RIGHT_X", 14, "VAR", Theme.giltCode .. text)
+				DrawString(right - 24, top + 16, "RIGHT_X", 14, "VAR", Theme.accentCode .. text)
 				local isMinus = inside and self:AddCell(x + right - 20, y + top + 12, 24, 24, { tip = count > 1 and "One less" or "Don't ask for it", onClick = function()
 					self:Want(entry.name, -1)
 				end })
@@ -618,7 +618,7 @@ function TimelessViewClass:DrawWanted(x, y, width)
 		if chipX + chipWidth > x + width then
 			return
 		end
-		Theme:Box(chipX, y, chipWidth, 22, "giltFill", "gilt")
+		Theme:Box(chipX, y, chipWidth, 22, "accentFill", "accent")
 		DrawString(chipX + 8, y + 4, "LEFT", 14, "VAR", "^7" .. text)
 		for index, change in ipairs({ -1, 1 }) do
 			local buttonX = chipX + textWidth + 14 + (index - 1) * 22
@@ -653,7 +653,7 @@ function TimelessViewClass:DrawDetail(x, y, width, height)
 		lineY = lineY + (size or 16) + (gap or 4)
 	end
 	if picked[2] then
-		DrawString(left, lineY, "LEFT", 20, "FONTIN SC", colorCodes.UNIQUE .. #picked .. " picked")
+		DrawString(left, lineY, "LEFT", 20, Theme.headingFont, colorCodes.UNIQUE .. #picked .. " picked")
 		lineY = lineY + 28
 		addLine("^7" .. formatNumSep(tostring(self:CountSeeds(picked))) .. " numbers to look for", 16, 4)
 		local low, high = option.gain.dps, option.gain.dps
@@ -662,9 +662,9 @@ function TimelessViewClass:DrawDetail(x, y, width, height)
 		end
 		addLine(Theme.mutedCode .. "DPS " .. colorPercent(low) .. Theme.mutedCode .. " to " .. colorPercent(high), 16, 10)
 	else
-		DrawString(left, lineY, "LEFT", 20, "FONTIN SC", colorCodes.UNIQUE .. "Number " .. option.key)
+		DrawString(left, lineY, "LEFT", 20, Theme.headingFont, colorCodes.UNIQUE .. "Number " .. option.key)
 		if option.leaderKey then
-			local numberWidth = DrawStringWidth(20, "FONTIN SC", "Number " .. option.key) + 10
+			local numberWidth = DrawStringWidth(20, Theme.headingFont, "Number " .. option.key) + 10
 			DrawString(left + numberWidth, lineY + 4, "LEFT", 16, "VAR", "^7" .. cutText("by " .. option.leaderKey, 16, textWidth - numberWidth))
 		end
 		lineY = lineY + 27
@@ -724,7 +724,7 @@ function TimelessViewClass:DrawDetail(x, y, width, height)
 				local notable = entry.notable
 				cell.notable = notable
 				itemArt.DrawPassive(tab.build.spec.tree, notable.to, padding - 4, top + 8, 38)
-				DrawString(padding + 40, top + 4, "LEFT", 16, "VAR", (notable.isNew and "^7" or Theme.giltCode) .. cutText(notable.to.dn, 16, width - 80))
+				DrawString(padding + 40, top + 4, "LEFT", 16, "VAR", (notable.isNew and "^7" or Theme.accentCode) .. cutText(notable.to.dn, 16, width - 80))
 				DrawString(padding + 40, top + 21, "LEFT", 14, "VAR", "^7" .. cutText(notable.to.sd and notable.to.sd[1] or "", 14, width - 72))
 				DrawString(padding + 40, top + 37, "LEFT", 14, "VAR", Theme.mutedCode .. cutText((notable.isNew and "take " or "was ") .. notable.from, 14, width - 80))
 				if notable.to.type == "Notable" and tab.row ~= tab.search.current then
@@ -886,7 +886,7 @@ function TimelessViewClass:DrawTooltip(tooltip, viewPort)
 	if hovered.tip then
 		tooltip:AddLine(16, "^7" .. hovered.tip)
 	elseif hovered.entry then
-		tooltip:AddLine(16, Theme.giltCode .. hovered.entry.name)
+		tooltip:AddLine(16, Theme.accentCode .. hovered.entry.name)
 		for _, line in ipairs(hovered.entry.node.sd or { }) do
 			tooltip:AddLine(14, colorCodes.MAGIC .. line)
 		end
@@ -895,7 +895,7 @@ function TimelessViewClass:DrawTooltip(tooltip, viewPort)
 		tooltip:AddLine(14, Theme.mutedCode .. "Click to only show numbers that give it")
 	elseif hovered.notable then
 		local notable = hovered.notable
-		tooltip:AddLine(16, Theme.giltCode .. notable.to.dn)
+		tooltip:AddLine(16, Theme.accentCode .. notable.to.dn)
 		for _, line in ipairs(notable.to.sd or { }) do
 			tooltip:AddLine(14, colorCodes.MAGIC .. line)
 		end

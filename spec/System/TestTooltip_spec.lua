@@ -76,12 +76,12 @@ describe("Tooltip", function()
 		}, "\n"))
 
 		assertLines({
-			line("italic", 20, "FONTIN SC ITALIC"),
+			line("italic", 20, "FONTIN ITALIC"),
 			line("bold", 20, "VAR BOLD"),
 			line("small", 15),
 			line("medium", 20),
 			line("large", 25),
-			line("^x010203coloured italic^7", 20, "FONTIN SC ITALIC"),
+			line("^x010203coloured italic^7", 20, "FONTIN ITALIC"),
 		})
 	end)
 

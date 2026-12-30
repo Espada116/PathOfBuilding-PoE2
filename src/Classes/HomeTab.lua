@@ -1,7 +1,7 @@
 -- Path of Building
 --
 -- Class: Home Tab
--- The whole character on one page: what they wear, their skills, jewels and notables.
+-- The whole character on one page: their class art with the gear around it, the numbers, skills, jewels and notables.
 --
 local ipairs = ipairs
 local pairs = pairs
@@ -14,35 +14,29 @@ local t_sort = table.sort
 local itemArt = LoadModule("Modules/ItemArt")
 local gemTooltip = LoadModule("Classes/GemTooltip")
 
-local margin = 20
-local headerHeight = 116
-local portraitSize = 96
-local gearWidth = 340
-local cardGap = 10
-local cardMinWidth = 224
-local skillSize, supportSize = 30, 24
 local setNames = { "I", "II", "III" }
 
--- Where equipment goes: x, y, width and height, and a name for when it's empty
-local gearLayout = {
-	{ "Weapon 1", 0, 0, 84, 174, "Main hand" },
-	{ "Weapon 2", 256, 0, 84, 174, "Off hand" },
-	{ "Helmet", 128, 0, 84, 84, "Helmet" },
-	{ "Body Armour", 128, 90, 84, 130, "Body" },
-	{ "Ring 3", 87, 90, 38, 38, nil },
-	{ "Amulet", 215, 90, 38, 38, "Amulet" },
-	{ "Ring 1", 87, 136, 38, 38, "Ring" },
-	{ "Ring 2", 215, 136, 38, 38, "Ring" },
-	{ "Gloves", 41, 180, 84, 84, "Gloves" },
-	{ "Boots", 215, 180, 84, 84, "Boots" },
-	{ "Belt", 128, 226, 84, 38, "Belt" },
-	{ "Flask 1", 0, 180, 38, 84, "Life" },
-	{ "Flask 2", 302, 180, 38, 84, "Mana" },
+-- Where equipment goes on either side of the character, from top to bottom: height, and the slots that share it
+local slotWidth, slotGap = 96, 10
+local gearHeight = 528
+local gearColumns = {
+	{
+		{ 96, { "Helmet", "Helmet" } },
+		{ 152, { "Body Armour", "Body" } },
+		{ 96, { "Gloves", "Gloves" } },
+		{ 96, { "Boots", "Boots" } },
+		{ 48, { "Belt", "Belt" } },
+	},
+	{
+		{ 176, { "Weapon 1", "Main hand" } },
+		{ 176, { "Weapon 2", "Off hand" } },
+		{ 44, { "Ring 1", "Ring" }, { "Ring 2", "Ring" } },
+		{ 44, { "Flask 1", "Life" }, { "Flask 2", "Mana" } },
+		{ 48, { "Amulet", "Amulet" } },
+	},
 }
-local gearHeight = 264
 -- Drawn in rows below, when there is something in them
-local extraSlots = { "Charm 1", "Charm 2", "Charm 3", "Charm 4", "Charm 5", "Charm 6", "Arm 1", "Arm 2", "Leg 1", "Leg 2", "Prospero's Coin 1", "Prospero's Coin 2" }
-local cellSize, cellGap = 50, 8
+local extraSlots = { "Ring 3", "Charm 1", "Charm 2", "Charm 3", "Charm 4", "Charm 5", "Charm 6", "Arm 1", "Arm 2", "Leg 1", "Leg 2", "Prospero's Coin 1", "Prospero's Coin 2" }
 
 ---@class HomeTab: ControlHost, Control
 local HomeTabClass = newClass("HomeTab", "ControlHost", "Control")
@@ -55,29 +49,63 @@ function HomeTabClass:HomeTab(build)
 	-- What the mouse can point at or click, found again each time the page is drawn
 	self.cells = { }
 
-	self.controls.guide = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - 18, 24, 170, 26 }, "Compare with a guide", function()
-		build.viewMode = "GUIDE"
-	end)
-	self.controls.upgrades = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.guide, "BOTTOMLEFT" }, { 0, 8, 170, 26 }, "Find better gear", function()
+	-- The list on the right
+	self.list = "SKILLS"
+
+	self.controls.upgrades = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, 24 }, "Find better gear", function()
 		build.viewMode = "UPGRADES"
 	end)
-	self.controls.import = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { margin, headerHeight + 44, 200, 28 }, "Bring in your character", function()
-		build:OpenImportTab()
+	self.controls.upgrades.y = function()
+		return self:GetLayout().listTop - 36
+	end
+	self.controls.guide = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, 24 }, "Compare with a guide", function()
+		build.viewMode = "GUIDE"
 	end)
-	self.controls.import.style = "PRIMARY"
-	self.controls.import.shown = function()
-		return self.isEmpty
+	self.controls.guide.x = function()
+		return self:GetLayout().listX
+	end
+	self.controls.guide.y = function()
+		return main.screenH - 38
 	end
 	for _, name in ipairs({ "guide", "upgrades" }) do
-		self.controls[name].textHeight = 16
-		self.controls[name].shown = function()
+		local control = self.controls[name]
+		control.style = "LINK"
+		control.textHeight = 16
+		control.width = function()
+			return DrawStringWidth(16, "VAR", control.label)
+		end
+		control.shown = function()
 			return not self.isEmpty
 		end
 	end
-	self.controls.import.textHeight = 16
-	self.controls.scrollBar = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, headerHeight, 18, 0 }, 60, "VERTICAL", true)
+	self.controls.upgrades.x = function(control)
+		local layout = self:GetLayout()
+		return layout.listX + layout.listWidth - control:width()
+	end
+	self.controls.import = new("ButtonControl"):ButtonControl(nil, { 0, 0, 210, 38 }, "Bring in your character", function()
+		build:OpenImportTab()
+	end)
+	self.controls.import.x = function()
+		return self:GetLayout().margin
+	end
+	self.controls.import.y = function()
+		return self:GetLayout().summaryY + 70
+	end
+	self.controls.import.style = "PRIMARY"
+	self.controls.import.textHeight = 18
+	self.controls.import.shown = function()
+		return self.isEmpty
+	end
+	self.controls.scrollBar = new("ScrollBarControl"):ScrollBarControl(nil, { 0, 0, 14, 0 }, 60, "VERTICAL", true)
+	self.controls.scrollBar.x = function()
+		local layout = self:GetLayout()
+		return layout.listX + layout.listWidth + 4
+	end
+	self.controls.scrollBar.y = function()
+		return self:GetLayout().listTop
+	end
 	self.controls.scrollBar.height = function()
-		return self.height - headerHeight
+		return self:GetLayout().listHeight
 	end
 	return self
 end
@@ -91,6 +119,34 @@ local function setRarityColor(rarity, alpha)
 		rarityColors[rarity] = color
 	end
 	SetDrawColor(color[1], color[2], color[3], alpha)
+end
+
+--- Where the parts of the page go in a window of this size
+function HomeTabClass:GetLayout()
+	local width, height = main.screenW, main.screenH
+	if self.layout and self.layout.width == width and self.layout.height == height then
+		return self.layout
+	end
+	local layout = { width = width, height = height, margin = self.build:GetPageMargin() }
+	self.layout = layout
+	layout.isSmall = height < 820
+	layout.top = Theme.headerHeight + (layout.isSmall and 18 or 40)
+	-- Left: the name and the numbers
+	layout.leftWidth = m_max(290, m_min(400, m_floor(width * 0.25)))
+	layout.nameSize = layout.isSmall and 36 or 48
+	layout.summaryY = layout.top + layout.nameSize + (layout.isSmall and 84 or 118)
+	-- Right: the skills or the notables
+	layout.listWidth = m_max(310, m_min(460, m_floor(width * 0.253)))
+	layout.listX = width - layout.margin - layout.listWidth
+	layout.listTop = layout.top + 44
+	layout.listHeight = height - 52 - layout.listTop
+	-- Middle: the character with the gear
+	local left, right = layout.margin + layout.leftWidth + 16, layout.listX - 24
+	layout.gearWidth = m_min(700, right - left)
+	layout.centerX = m_floor((left + right) / 2)
+	layout.gearX = layout.centerX - m_floor(layout.gearWidth / 2)
+	layout.gearTop = layout.top + 44
+	return layout
 end
 
 -- Cuts text off so that it fits a width
@@ -119,11 +175,18 @@ local function drawStar(x, y, size)
 	end
 end
 
---- Adds something to point at or click. Positions are inside the scrolled area.
+--- Adds something to point at or click. Inside a list, positions are those of the list.
 function HomeTabClass:AddCell(x, y, width, height, options)
+	local cursorX, cursorY = self.cursorX, self.cursorY
+	local area = self.area
+	if area then
+		x, y = x + area.x, y + area.y
+		if cursorX and (cursorX < area.x or cursorX >= area.x + area.width or cursorY < area.y or cursorY >= area.y + area.height) then
+			cursorX = nil
+		end
+	end
 	options.x, options.y, options.width, options.height = x, y, width, height
 	t_insert(self.cells, options)
-	local cursorX, cursorY = self.cursorX, self.cursorY
 	if cursorX and cursorX >= x and cursorX < x + width and cursorY >= y and cursorY < y + height then
 		self.hovered = options
 		return true
@@ -268,7 +331,14 @@ function HomeTabClass:SetMainSkill(index)
 	self.build.buildFlag = true
 end
 
+-- The glass that everything on top of the art sits on
+local function drawGlass(x, y, width, height, hovered)
+	Theme:Set(hovered and "hover" or "raised", hovered and 0.92 or 0.72)
+	Theme:Round(x, y, width, height, height > 60 and 8 or 6)
+end
+
 function HomeTabClass:DrawItemCell(x, y, width, height, item, slot, emptyName)
+	x, y, width, height = m_floor(x), m_floor(y), m_floor(width), m_floor(height)
 	local hovered = self:AddCell(x, y, width, height, {
 		tooltipFunc = item and function(tooltip)
 			self.build.itemsTab:AddItemTooltip(tooltip, item, slot)
@@ -277,88 +347,62 @@ function HomeTabClass:DrawItemCell(x, y, width, height, item, slot, emptyName)
 			self:OpenItems(item and slot)
 		end,
 	})
+	Theme:Set(hovered and "hover" or "panel", 0.82)
+	Theme:Round(x, y, width, height, 6)
 	if not item then
-		Theme:Box(x, y, width, height, "canvas", hovered and "lineHover" or "lineSoft")
 		if emptyName and DrawStringWidth(14, "VAR", emptyName) <= width then
-			DrawString(m_floor(x + width / 2), m_floor(y + height / 2 - 7), "CENTER_X", 14, "VAR", "^x5C6875" .. emptyName)
+			DrawString(m_floor(x + width / 2), m_floor(y + height / 2 - 7), "CENTER_X", 14, "VAR", Theme.mutedCode .. emptyName)
 		end
 		return
 	end
-	setRarityColor(item.rarity, hovered and 1 or 0.6)
-	DrawImage(nil, x, y, width, height)
-	Theme:Set("field")
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
-	setRarityColor(item.rarity, hovered and 0.2 or 0.1)
-	DrawImage(nil, x + 1, y + 1, width - 2, height - 2)
-	if not itemArt.DrawItem(item, x + 3, y + 3, width - 6, height - 6) then
+	-- The rarity shows as a line along the bottom
+	setRarityColor(item.rarity, hovered and 1 or 0.75)
+	DrawImage(nil, x + 6, y + height - 2, width - 12, 2)
+	if not itemArt.DrawItem(item, x + 5, y + 5, width - 10, height - 10) then
 		DrawString(m_floor(x + width / 2), m_floor(y + height / 2 - 7), "CENTER_X", 14, "VAR", colorCodes[item.rarity] .. fit(item.baseName or item.name, 14, "VAR", width - 6))
 	end
 	-- Runes, in a row at the bottom so that the item stays visible
 	local sockets = item.itemSocketCount or 0
 	if sockets > 0 and width >= 60 then
-		local size = m_min(24, m_floor((width - 6) / sockets) - 2)
+		local size = m_min(22, m_floor((width - 6) / sockets) - 2)
 		local runeX = m_floor(x + (width - sockets * (size + 2) + 2) / 2)
 		for index = 1, sockets do
 			local rune = item.runes and item.runes[index]
-			Theme:Box(runeX, y + height - size - 4, size, size, "canvas", rune and rune ~= "None" and "line" or "lineSoft")
+			Theme:Set("canvas", 0.7)
+			Theme:Round(runeX, y + height - size - 5, size, size, 4)
 			if rune and rune ~= "None" then
-				itemArt.DrawRune(rune, runeX + 1, y + height - size - 3, size - 2)
+				itemArt.DrawRune(rune, runeX + 1, y + height - size - 4, size - 2)
 			end
 			runeX = runeX + size + 2
 		end
 	end
 end
 
-local function drawHeading(x, y, text, note)
-	DrawString(x, y, "LEFT", 22, "FONTIN SC", Theme.giltCode .. text)
-	if note then
-		DrawString(x + DrawStringWidth(22, "FONTIN SC", text) + 10, y + 5, "LEFT", 16, "VAR", Theme.mutedCode .. note)
-	end
-end
-
--- A small button inside the scrolled area
-function HomeTabClass:DrawToggle(x, y, width, label, active, onClick, tip)
-	local hovered = self:AddCell(x, y, width, 22, { onClick = onClick, tooltipFunc = tip and function(tooltip)
-		tooltip:AddLine(16, "^7" .. tip)
-	end })
-	Theme:Box(x, y, width, 22, active and "giltFill" or hovered and "hover" or "raised", active and "gilt" or hovered and "lineHover" or "line")
-	DrawString(m_floor(x + width / 2), y + 3, "CENTER_X", 16, "VAR", "^7" .. label)
-end
-
--- Rows of small item boxes in the middle of the gear column
-function HomeTabClass:DrawItemRows(x, y, entries)
-	local perRow = m_floor((gearWidth + cellGap) / (cellSize + cellGap))
-	for first = 1, #entries, perRow do
-		local count = m_min(perRow, #entries - first + 1)
-		local cellX = x + m_floor((gearWidth - count * (cellSize + cellGap) + cellGap) / 2)
-		for index = first, first + count - 1 do
-			self:DrawItemCell(cellX, y, cellSize, cellSize, entries[index].item, entries[index].slot)
-			cellX = cellX + cellSize + cellGap
+--- The class art, fading into the page at its edges
+function HomeTabClass:DrawArt()
+	local layout = self:GetLayout()
+	local spec = self.build.spec
+	local class = spec.tree.classes[spec.curClassId]
+	local ascendClass = spec.curAscendClassId ~= 0 and class and class.classes[spec.curAscendClassId]
+	local background = ascendClass and ascendClass.background or class and class.background
+	local size = m_floor(m_max(layout.height * 1.36, layout.gearWidth * 1.9))
+	local x, y = layout.centerX - m_floor(size / 2), m_floor(layout.height * 0.475 - size / 2)
+	SetDrawLayer(nil, -90)
+	if itemArt.DrawTreeAsset(background and spec.tree:GetAssetByName(background.image), x, y, size) then
+		if not self.vignette then
+			self.vignette = NewImageHandle()
+			self.vignette:Load("Assets/ui/vignette.png", "CLAMP")
 		end
-		y = y + cellSize + cellGap
+		Theme:Set("canvas")
+		DrawImage(self.vignette, x, y, size, size)
 	end
-	return y
+	SetDrawLayer(nil, 0)
+	return ascendClass and ascendClass.name or class and class.name or ""
 end
 
-function HomeTabClass:DrawGear(x, y)
-	drawHeading(x, y, "Gear")
-	local buttonX = x + gearWidth
-	local shownSet = self:GetShownSet()
-	for set = self.build.itemsTab:GetWeaponSetCount(), 1, -1 do
-		buttonX = buttonX - 34
-		self:DrawToggle(buttonX, y, 30, setNames[set], set == shownSet, function()
-			self.shownSet = set
-		end, "Show the weapons of set " .. setNames[set])
-	end
-	DrawString(buttonX - 8, y + 4, "RIGHT_X", 16, "VAR", Theme.mutedCode .. "Weapon set")
-	y = y + 32
-	for _, place in ipairs(gearLayout) do
-		local item, slot = self:GetEquipped(place[1])
-		if item or place[6] then
-			self:DrawItemCell(x + place[2], y + place[3], place[4], place[5], item, slot, place[6])
-		end
-	end
-	y = y + gearHeight + 12
+function HomeTabClass:DrawGear()
+	local layout = self:GetLayout()
+	-- Charms, jewels and other small things go in rows at the bottom
 	local extras = { }
 	for _, slotName in ipairs(extraSlots) do
 		local item, slot = self:GetEquipped(slotName)
@@ -366,13 +410,59 @@ function HomeTabClass:DrawGear(x, y)
 			t_insert(extras, { item = item, slot = slot })
 		end
 	end
-	y = self:DrawItemRows(x, y, extras)
-	local jewels = self:GetJewels()
-	if jewels[1] then
-		drawHeading(x, y + 8, "Jewels")
-		y = self:DrawItemRows(x, y + 40, jewels)
+	for _, jewel in ipairs(self:GetJewels()) do
+		t_insert(extras, jewel)
 	end
-	return y
+	local cellSize = #extras > 18 and 40 or layout.isSmall and 48 or 58
+	local perRow = m_floor((layout.gearWidth + slotGap) / (cellSize + slotGap))
+	local rows = m_floor((#extras + perRow - 1) / perRow)
+	local extrasTop = layout.height - 36 - rows * (cellSize + slotGap) + slotGap
+	for index, entry in ipairs(extras) do
+		local row = m_floor((index - 1) / perRow)
+		local count = m_min(perRow, #extras - row * perRow)
+		local left = layout.centerX - m_floor((count * (cellSize + slotGap) - slotGap) / 2)
+		self:DrawItemCell(left + (index - 1) % perRow * (cellSize + slotGap), extrasTop + row * (cellSize + slotGap), cellSize, cellSize, entry.item, entry.slot)
+	end
+
+	local scale = m_max(0.6, m_min(1.25, (extrasTop - 24 - layout.gearTop) / gearHeight, layout.gearWidth / 480))
+	local width = m_floor(slotWidth * scale)
+	for index, column in ipairs(gearColumns) do
+		local x, y = index == 1 and layout.gearX or layout.gearX + layout.gearWidth - width, layout.gearTop
+		for _, row in ipairs(column) do
+			local count = #row - 1
+			local cellWidth = m_floor((width - (count - 1) * 8) / count)
+			for place = 1, count do
+				local item, slot = self:GetEquipped(row[place + 1][1])
+				self:DrawItemCell(x + (place - 1) * (width - cellWidth), y, cellWidth, row[1] * scale, item, slot, row[place + 1][2])
+			end
+			y = y + m_floor(row[1] * scale) + m_floor(slotGap * scale)
+		end
+		if index == 2 then
+			self:DrawWeaponSets(x, layout.gearTop - 30, width)
+		end
+	end
+end
+
+--- Buttons above the weapons that switch between the sets
+function HomeTabClass:DrawWeaponSets(x, y, width)
+	local count = self.build.itemsTab:GetWeaponSetCount()
+	local shownSet = self:GetShownSet()
+	local buttonWidth = m_floor((width - (count - 1) * 6) / count)
+	for set = 1, count do
+		local active = set == shownSet
+		local buttonX = x + (set - 1) * (buttonWidth + 6)
+		local hovered = self:AddCell(buttonX, y, buttonWidth, 24, { onClick = function()
+			self.shownSet = set
+		end, tooltipFunc = function(tooltip)
+			tooltip:AddLine(16, "^7Show the weapons of set " .. setNames[set])
+		end })
+		drawGlass(buttonX, y, buttonWidth, 24, hovered)
+		if active then
+			Theme:Set("accent")
+			DrawImage(nil, buttonX + 6, y + 22, buttonWidth - 12, 2)
+		end
+		DrawString(m_floor(buttonX + buttonWidth / 2), y + 4, "CENTER_X", 16, "VAR", (active and "^7" or Theme.mutedCode) .. setNames[set])
+	end
 end
 
 function HomeTabClass:DrawPassiveIcon(node, x, y, size)
@@ -390,217 +480,208 @@ local function passiveCell(self, node)
 	}
 end
 
-function HomeTabClass:DrawNotables(x, y, notables)
-	drawHeading(x, y, "Notables", tostring(#notables))
+---@return number height
+function HomeTabClass:DrawNotables(notables, top, width)
 	if not notables[1] then
-		DrawString(x, y + 34, "LEFT", 16, "VAR", Theme.mutedCode .. "None allocated yet.")
-		return y + 60
+		DrawString(0, 6, "LEFT", 16, "VAR", Theme.mutedCode .. "None allocated yet.")
+		return 40
 	end
-	self:DrawToggle(x + gearWidth - 104, y, 100, self.showNames and "Hide names" or "Show names", false, function()
-		self.showNames = not self.showNames
-	end)
-	y = y + 34
-	if self.showNames then
-		for _, node in ipairs(notables) do
-			if self:AddCell(x, y, gearWidth, 30, passiveCell(self, node)) then
-				Theme:Set("raised")
-				DrawImage(nil, x, y, gearWidth, 30)
-			end
-			self:DrawPassiveIcon(node, x + 2, y + 1, 28)
-			DrawString(x + 40, y + 7, "LEFT", 16, "VAR", (node.type == "Keystone" and Theme.giltCode or "^7") .. fit(node.dn, 16, "VAR", gearWidth - 48))
-			y = y + 30
-		end
-		return y
-	end
-	local size, perRow = 40, 8
-	local step = m_floor((gearWidth - size) / (perRow - 1))
+	local rowHeight = 38
+	local cellWidth = m_floor(width / 2)
 	for index, node in ipairs(notables) do
-		local iconX, iconY = x + (index - 1) % perRow * step, y + m_floor((index - 1) / perRow) * (size + 4)
-		local hovered = self:AddCell(iconX, iconY, size, size, passiveCell(self, node))
-		self:DrawPassiveIcon(node, iconX - (hovered and 2 or 0), iconY - (hovered and 2 or 0), size + (hovered and 4 or 0))
+		local x, y = (index - 1) % 2 * cellWidth, top + m_floor((index - 1) / 2) * rowHeight
+		if self:AddCell(x, y, cellWidth - 4, rowHeight - 2, passiveCell(self, node)) then
+			drawGlass(x, y, cellWidth - 4, rowHeight - 2, true)
+		end
+		self:DrawPassiveIcon(node, x + 2, y + 1, 34)
+		DrawString(x + 42, y + 10, "LEFT", 16, "VAR", (node.type == "Keystone" and Theme.accentCode or "^7") .. fit(node.dn, 16, "VAR", cellWidth - 48))
 	end
-	return y + m_floor((#notables + perRow - 1) / perRow) * (size + 4)
+	return m_floor((#notables + 1) / 2) * rowHeight
 end
 
-local function getCardHeight(card)
-	if card.title then
-		return 44
+local function drawGem(gem, x, y, size)
+	if not itemArt.DrawGem(gem, x, y, size) then
+		SetDrawColor(gem.color and gem.color ~= "^8" and gem.color or "^7")
+		local centerX, centerY = m_floor(x + size / 2), m_floor(y + size / 2)
+		DrawImageQuad(nil, centerX, centerY - 6, centerX + 6, centerY, centerX, centerY + 6, centerX - 6, centerY)
 	end
-	return 16 + (card.item and 34 or 0) + #card.skills * (skillSize + 4) + #card.supports * (supportSize + 2)
 end
 
-function HomeTabClass:DrawGemRow(card, gem, x, y, width, size, nameEnd)
-	local color = card.isOff and "^x5C6875" or gem.color and gem.color ~= "^8" and gem.color or "^7"
-	local hovered = self:AddCell(x - 6, y, width + 12, size + 2, {
-		tooltipFunc = gem.gemData and function(tooltip)
+--- One line of the skill list: the skill, its supports and its level
+function HomeTabClass:DrawSkillRow(card, y, width, height)
+	local skill = card.skills[1]
+	local function gemTip(gem)
+		return gem and gem.gemData and function(tooltip)
 			gemTooltip.AddGemTooltip(tooltip, self.build, gem)
 		end or function(tooltip)
 			self.build.skillsTab:AddSocketGroupTooltip(tooltip, card.group)
-		end,
-		onClick = function()
-			self:OpenSkill(card.group)
-		end,
-	})
-	if hovered then
-		Theme:Set("raised")
-		DrawImage(nil, x - 6, y, width + 12, size + 2)
-	end
-	local isSkill = size == skillSize
-	local iconX = x + m_floor((skillSize - size) / 2)
-	if not itemArt.DrawGem(gem, iconX, y + 1, size) then
-		SetDrawColor(color)
-		local center = m_floor(iconX + size / 2)
-		DrawImageQuad(nil, center, y + size / 2 - 5, center + 6, y + size / 2 + 1, center, y + size / 2 + 7, center - 6, y + size / 2 + 1)
-	end
-	local textX, height = x + skillSize + 10, isSkill and 18 or 16
-	local name = getGemName(gem)
-	local level = isSkill and gem.level and gem.level > 1 and "Lv " .. gem.level
-	local room = nameEnd - textX
-	if level and not card.isOff then
-		local levelWidth = DrawStringWidth(14, "VAR", level) + 8
-		if DrawStringWidth(height, "VAR", name) <= room - levelWidth then
-			DrawString(nameEnd, y + 9, "RIGHT_X", 14, "VAR", Theme.mutedCode .. level)
 		end
 	end
-	DrawString(textX, y + m_floor((size + 2 - height) / 2), "LEFT", height, "VAR", color .. fit(name, height, "VAR", room))
-end
+	local function open()
+		self:OpenSkill(card.group)
+	end
+	local hovered = self:AddCell(0, y, width, height, { tooltipFunc = gemTip(skill), onClick = open })
+	if card.isMain then
+		Theme:Set("accentFill", hovered and 1 or 0.9)
+	else
+		Theme:Set(hovered and "hover" or "panel", 0.86)
+	end
+	Theme:Round(0, y, width, height, 6)
+	local middle = y + m_floor(height / 2)
+	local iconSize = height - 10
+	if skill then
+		drawGem(skill, 7, y + 5, iconSize)
+	end
 
-function HomeTabClass:DrawSkillCard(card, x, y, width, height)
-	local inCard = self.cursorX and self.cursorX >= x and self.cursorX < x + width and self.cursorY >= y and self.cursorY < y + height
-	Theme:Box(x, y, width, height, "panel", card.isMain and "gilt" or "lineSoft")
-	local innerX, rowY, right = x + 12, y + 8, x + width - 12
-	local marksEnd, marksY = right, rowY
-	-- The star marks the skill that the DPS is for
-	if card.isMain or inCard and card.skills[1] and not card.isOff then
-		local starX = right - 16
-		local starHovered = self:AddCell(starX - 5, rowY + 2, 26, 26, {
-			tooltipFunc = function(tooltip)
-				tooltip:AddLine(16, card.isMain and "^7Your main skill. The DPS on the left is for this one." or "^7Make this your main skill")
-			end,
-			onClick = not card.isMain and function()
-				self:SetMainSkill(card.index)
-			end or nil,
-		})
-		Theme:Set(card.isMain and "gilt" or starHovered and "text" or "disabled")
-		card.drawStar = function()
-			drawStar(starX, marksY + 7, 16)
-		end
-		card.starCell, marksEnd = self.cells[#self.cells], starX - 8
+	-- From the right: the level, the weapon set, then the supports
+	local right = width - 12
+	if hovered and skill and not card.isMain and not card.isOff then
+		-- The star takes the place of the level
+		local starHovered = self:AddCell(right - 24, y, 36, height, { tooltipFunc = function(tooltip)
+			tooltip:AddLine(16, "^7Make this your main skill")
+		end, onClick = function()
+			self:SetMainSkill(card.index)
+		end })
+		Theme:Set(starHovered and "accent" or "muted")
+		drawStar(right - 17, middle - 8, 16)
+	elseif skill and skill.level and skill.level > 1 then
+		DrawString(right, middle - 8, "RIGHT_X", 16, "VAR", Theme.mutedCode .. skill.level)
 	end
+	right = right - 26
 	if card.set then
-		local setWidth = DrawStringWidth(14, "VAR", card.set) + 14
-		marksEnd = marksEnd - setWidth
-		card.drawSet = function()
-			Theme:Box(marksEnd, marksY + 6, setWidth, 20, "raised", "line")
-			DrawString(m_floor(marksEnd + setWidth / 2), marksY + 9, "CENTER_X", 14, "VAR", "^7" .. card.set)
+		DrawString(right, middle - 7, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "Set " .. card.set)
+		right = right - DrawStringWidth(14, "VAR", "Set " .. card.set) - 8
+	end
+	local gemSize = m_min(24, height - 12)
+	local supportsLeft = right - #card.supports * (gemSize + 2)
+	for index, gem in ipairs(card.supports) do
+		local x = supportsLeft + (index - 1) * (gemSize + 2)
+		if self:AddCell(x, y, gemSize + 2, height, { tooltipFunc = gemTip(gem), onClick = open }) then
+			Theme:Set("raised")
+			Theme:Round(x - 1, middle - gemSize / 2 - 2, gemSize + 4, gemSize + 4, 4)
 		end
+		drawGem(gem, x, middle - m_floor(gemSize / 2), gemSize)
 	end
-	local firstEnd = marksEnd < right and marksEnd - 6 or right
-	if card.title then
-		DrawString(innerX, rowY + 6, "LEFT", 18, "VAR", "^7" .. fit(card.title, 18, "VAR", firstEnd - innerX))
-	end
+	right = supportsLeft - 6
+	-- The item that a skill comes with
 	if card.item then
 		local slot = card.group.slot and self.build.itemsTab.slots[card.group.slot]
-		self:AddCell(innerX - 6, rowY, firstEnd - innerX, 32, {
-			tooltipFunc = function(tooltip)
-				self.build.itemsTab:AddItemTooltip(tooltip, card.item, slot)
-			end,
-			onClick = function()
-				self:OpenItems(slot)
-			end,
-		})
-		itemArt.DrawItem(card.item, innerX, rowY, skillSize, skillSize)
-		DrawString(innerX + skillSize + 10, rowY + 7, "LEFT", 16, "VAR", colorCodes[card.item.rarity] .. fit(card.item.title or card.item.name, 16, "VAR", firstEnd - innerX - skillSize - 10))
-		rowY = rowY + 34
-		firstEnd = right
+		right = right - gemSize - 2
+		self:AddCell(right, y, gemSize + 2, height, { tooltipFunc = function(tooltip)
+			self.build.itemsTab:AddItemTooltip(tooltip, card.item, slot)
+		end, onClick = function()
+			self:OpenItems(slot)
+		end })
+		itemArt.DrawItem(card.item, right, middle - m_floor(gemSize / 2), gemSize, gemSize)
+		right = right - 4
 	end
-	-- A line that ties the supports to the skill
-	if card.supports[1] and card.skills[1] then
-		Theme:Set("line")
-		local top = rowY + #card.skills * (skillSize + 4) - 4
-		DrawImage(nil, innerX + skillSize / 2 - 1, top, 1, #card.supports * (supportSize + 2) - 8)
-	end
-	for _, gem in ipairs(card.skills) do
-		self:DrawGemRow(card, gem, innerX, rowY, width - 24, skillSize, firstEnd)
-		rowY = rowY + skillSize + 4
-		firstEnd = right
-	end
-	for _, gem in ipairs(card.supports) do
-		self:DrawGemRow(card, gem, innerX, rowY, width - 24, supportSize, firstEnd)
-		rowY = rowY + supportSize + 2
-		firstEnd = right
-	end
-	if card.drawSet then
-		card.drawSet()
-	end
-	if card.drawStar then
-		Theme:Set(card.isMain and "gilt" or "muted")
-		card.drawStar()
-		-- On top of the row it is in
-		local cell = card.starCell
-		if self.cursorX and self.cursorX >= cell.x and self.cursorX < cell.x + cell.width and self.cursorY >= cell.y and self.cursorY < cell.y + cell.height then
-			self.hovered = cell
+
+	local textSize = height >= 42 and 18 or 16
+	local textX = iconSize + 18
+	local name = skill and getGemName(skill) or card.title or card.supports[1] and "No skill gem" or ""
+	local color = card.isOff and Theme.disabledCode or "^7"
+	DrawString(textX, middle - textSize / 2, "LEFT", textSize, "VAR", color .. fit(name, textSize, "VAR", right - textX))
+	-- What a triggering or meta skill uses
+	if card.skills[2] then
+		local other = getGemName(card.skills[2])
+		local otherX = textX + DrawStringWidth(textSize, "VAR", name) + 8
+		if otherX + DrawStringWidth(14, "VAR", other) <= right then
+			DrawString(otherX, middle - 6, "LEFT", 14, "VAR", Theme.mutedCode .. other)
 		end
 	end
 end
 
-function HomeTabClass:DrawSkills(x, y, width)
-	drawHeading(x, y, "Skills")
-	local cards = self:GetSkillCards()
+---@return number height
+function HomeTabClass:DrawSkills(cards, top, width)
 	if not cards[1] then
-		DrawString(x, y + 34, "LEFT", 16, "VAR", Theme.mutedCode .. "No skill gems yet.")
-		return y + 60
+		DrawString(0, 6, "LEFT", 16, "VAR", Theme.mutedCode .. "No skill gems yet.")
+		return 40
 	end
-	y = y + 32
-	local columns = m_max(1, m_floor((width + cardGap) / (cardMinWidth + cardGap)))
-	local cardWidth = m_floor((width - cardGap * (columns - 1)) / columns)
-	local bottoms = { }
-	for column = 1, columns do
-		bottoms[column] = y
+	local gap = 6
+	local rowHeight = m_max(36, m_min(46, m_floor((self:GetLayout().listHeight + gap) / #cards) - gap))
+	for index, card in ipairs(cards) do
+		self:DrawSkillRow(card, top + (index - 1) * (rowHeight + gap), width, rowHeight)
 	end
-	for _, card in ipairs(cards) do
-		local best = 1
-		for column = 2, columns do
-			if bottoms[column] < bottoms[best] then
-				best = column
-			end
-		end
-		local height = getCardHeight(card)
-		self:DrawSkillCard(card, x + (best - 1) * (cardWidth + cardGap), bottoms[best], cardWidth, height)
-		bottoms[best] = bottoms[best] + height + cardGap
-	end
-	return m_max(unpack(bottoms))
+	return #cards * (rowHeight + gap) - gap
 end
 
-function HomeTabClass:DrawHeader(ascendancy)
-	local build, spec = self.build, self.build.spec
-	local x, y = self.x + margin, self.y + 12
-	local class = spec.tree.classes[spec.curClassId]
-	local ascendClass = spec.curAscendClassId ~= 0 and class and class.classes[spec.curAscendClassId]
-	local background = ascendClass and ascendClass.background or class and class.background
-	itemArt.DrawTreeAsset(background and spec.tree:GetAssetByName(background.image), x, y, portraitSize)
-	x = x + portraitSize + 16
-	local nameEnd = self.isEmpty and self.x + self.width - margin or self.x + self.width - 230
-	DrawString(x, y + 10, "LEFT", 28, "FONTIN SC", Theme.giltCode .. fit(build.buildName or "Unnamed build", 28, "FONTIN SC", nameEnd - x))
-	local className = ascendClass and ascendClass.name or class and class.name or ""
+--- The skills or the notables, whichever is chosen
+function HomeTabClass:DrawList(cards, notables)
+	local layout = self:GetLayout()
+	local x, scrollBar = layout.listX, self.controls.scrollBar
+	for _, entry in ipairs({ { "SKILLS", "Skills" }, { "NOTABLES", "Notables" } }) do
+		local width = DrawStringWidth(28, Theme.headingFont, entry[2])
+		local hovered = self:AddCell(x - 4, layout.listTop - 42, width + 8, 34, { onClick = function()
+			self.list = entry[1]
+			scrollBar:SetOffset(0)
+		end })
+		DrawString(x, layout.listTop - 40, "LEFT", 28, Theme.headingFont, ((hovered or self.list == entry[1]) and Theme.headingCode or Theme.disabledCode) .. entry[2])
+		x = x + width + 20
+	end
+	self.area = { x = layout.listX, y = layout.listTop, width = layout.listWidth, height = layout.listHeight }
+	SetViewport(self.area.x, self.area.y, self.area.width, self.area.height)
+	local height
+	if self.list == "SKILLS" then
+		height = self:DrawSkills(cards, -scrollBar.offset, layout.listWidth)
+	else
+		height = self:DrawNotables(notables, -scrollBar.offset, layout.listWidth)
+	end
+	SetViewport()
+	self.area = nil
+	scrollBar:SetContentDimension(height, layout.listHeight)
+
+	local points = self.build.controls.pointDisplay.pools[1]
+	if points then
+		DrawString(layout.listX + layout.listWidth, layout.height - 34, "RIGHT_X", 16, "VAR", Theme.mutedCode .. string.format("%d of %d passive points", points.used, points.max))
+	end
+end
+
+--- The name, level and ascendancy above the numbers
+function HomeTabClass:DrawTitle(className, ascendancy)
+	local layout, build = self:GetLayout(), self.build
+	local x, y = layout.margin, layout.top
+	DrawString(x, y, "LEFT", layout.nameSize, Theme.headingFont, Theme.headingCode .. fit(build.buildName or "Unnamed build", layout.nameSize, Theme.headingFont, layout.leftWidth + 40))
+	y = y + layout.nameSize + 2
 	local text = "Level " .. (build.characterLevel or 1) .. " " .. className
-	DrawString(x, y + 53, "LEFT", 18, "VAR", "^7" .. text)
+	local hovered = self:AddCell(x, y, DrawStringWidth(20, "VAR", text), 24, { onClick = function()
+		build.viewMode = "TREE"
+	end, tooltipFunc = function(tooltip)
+		tooltip:AddLine(16, "^7Change the level, class or ascendancy on the Tree page")
+	end })
+	DrawString(x, y + 2, "LEFT", 20, "VAR", (hovered and "^7" or Theme.mutedCode) .. text)
+	local size = layout.isSmall and 40 or 48
+	local iconX = x
+	for _, node in ipairs(ascendancy) do
+		if iconX + size > x + layout.leftWidth then
+			break
+		end
+		self:AddCell(iconX, y + 28, size, size, passiveCell(self, node))
+		self:DrawPassiveIcon(node, iconX, y + 28, size)
+		iconX = iconX + size + 6
+	end
 	if self.notice then
-		DrawString(x, y + 82, "LEFT", 14, "VAR", self.notice)
+		DrawString(x, layout.summaryY - 16, "LEFT", 14, "VAR", self.notice)
 		if GetTime() > self.noticeEnd then
 			self.notice = nil
 		end
 	end
-	local iconX = x + DrawStringWidth(18, "VAR", text) + 14
-	for _, node in ipairs(ascendancy) do
-		if iconX + 40 > nameEnd then
-			break
-		end
-		-- The mouse is measured from the scrolled area, which starts below
-		self:AddCell(iconX - self.x, y + 40 - self.y - headerHeight, 40, 40, passiveCell(self, node))
-		self:DrawPassiveIcon(node, iconX, y + 40, 40)
-		iconX = iconX + 44
-	end
+end
+
+-- Places for the parts of the side bar that this page shows instead of it
+function HomeTabClass:GetSummaryRect()
+	local layout = self:GetLayout()
+	return layout.margin, layout.summaryY, layout.leftWidth, layout.isSmall and 304 or 382
+end
+
+function HomeTabClass:GetDetailsRect()
+	local layout = self:GetLayout()
+	return layout.margin, layout.summaryY + (layout.isSmall and 98 or 124), DrawStringWidth(16, "VAR", "What does this DPS count?"), 20
+end
+
+function HomeTabClass:GetAdviceRect()
+	local layout = self:GetLayout()
+	local height = self.build.controls.warnings:GetProperty("height")
+	return layout.margin, layout.height - 48 - height, m_min(layout.leftWidth, 340), height
 end
 
 function HomeTabClass:Draw(viewPort, inputEvents)
@@ -608,6 +689,7 @@ function HomeTabClass:Draw(viewPort, inputEvents)
 	self.y = viewPort.y
 	self.width = viewPort.width
 	self.height = viewPort.height
+	local layout = self:GetLayout()
 	local scrollBar = self.controls.scrollBar
 
 	self:ProcessControlsInput(inputEvents, viewPort)
@@ -627,35 +709,24 @@ function HomeTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 
-	main:DrawBackground(viewPort)
+	main:DrawBackground({ x = 0, y = 0, width = main.screenW, height = main.screenH })
 	wipeTable(self.cells)
 	self.hovered = nil
-	local areaHeight = self.height - headerHeight
-	local cursorX, cursorY = GetCursorPos()
-	cursorX, cursorY = cursorX - self.x, cursorY - self.y - headerHeight
-	local inView = isMouseInRegion(viewPort) and cursorX < self.width - 18
+	self.cursorX, self.cursorY = GetCursorPos()
+	if not isMouseInRegion(viewPort) then
+		self.cursorX = nil
+	end
 
 	local notables, ascendancy = self:GetNotables()
-	local cards = self.build.skillsTab.socketGroupList
-	self.isEmpty = not notables[1] and not cards[1] and not next(self.build.itemsTab.items)
-	-- Only the header is above the scrolled area
-	self.cursorX, self.cursorY = inView and cursorX or nil, cursorY
-	self:DrawHeader(ascendancy)
-
+	self.isEmpty = not notables[1] and not self.build.skillsTab.socketGroupList[1] and not next(self.build.itemsTab.items)
+	local className = self:DrawArt()
+	self:DrawTitle(className, ascendancy)
 	if self.isEmpty then
 		scrollBar:SetContentDimension(0, 1)
-		DrawString(self.x + margin, self.y + headerHeight + 12, "LEFT", 18, "VAR", "^7Your gear, skills, jewels and notables show up here once you bring in a character.")
+		DrawString(layout.margin, layout.summaryY, "LEFT", 18, "VAR", "^7Your gear, skills, jewels and notables\nshow up here once you bring in a character.")
 	else
-		self.cursorX = inView and cursorY >= 0 and cursorX or nil
-		SetViewport(self.x, self.y + headerHeight, self.width - 18, areaHeight)
-		local top = 8 - scrollBar.offset
-		local gearBottom = self:DrawGear(margin, top)
-		gearBottom = self:DrawNotables(margin, gearBottom + 8, notables)
-		local skillsX = margin + gearWidth + 28
-		local skillsBottom = self:DrawSkills(skillsX, top, self.width - 18 - skillsX - margin + 8)
-		SetViewport()
-		self.contentHeight = m_max(gearBottom, skillsBottom) + scrollBar.offset + 12
-		scrollBar:SetContentDimension(self.contentHeight, areaHeight)
+		self:DrawGear()
+		self:DrawList(self:GetSkillCards(), notables)
 	end
 	self:DrawControls(viewPort)
 
@@ -667,7 +738,7 @@ function HomeTabClass:Draw(viewPort, inputEvents)
 		self.tooltip:Clear()
 		self.tooltip.maxWidth = nil
 		hovered.tooltipFunc(self.tooltip)
-		self.tooltip:Draw(self.x + hovered.x, self.y + headerHeight + hovered.y, hovered.width, hovered.height, viewPort)
+		self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)
 		SetDrawLayer(nil, 0)
 	end
 end

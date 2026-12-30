@@ -458,14 +458,14 @@ end
 function PartyTabClass:DrawPanels()
 	local x, y, width = self.x + 16, self.y + 16, self.width - 32
 	Theme:Box(x, y, width, 160, "panel", "line")
-	DrawString(x + 14, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "Add a party member")
+	DrawString(x + 14, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "Add a party member")
 	DrawString(x + 14, y + 40, "LEFT", 16, "VAR", "^7Playing with someone who supports you? Add their auras, curses and warcries to your numbers.")
 	DrawString(x + 14, y + 62, "LEFT", 14, "VAR", Theme.mutedCode .. "They have to tick \"Include party support effects\" on their Import / Export page before they create the link or code.")
 
 	local top = y + 174
 	local height = self.y + self.height - 16 - top
 	Theme:Box(x, top, width, height, "panel", "line")
-	DrawString(x + 14, top + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "What your party gives you")
+	DrawString(x + 14, top + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "What your party gives you")
 	local scrollBar = self.controls.scrollBar
 	if self.controls.ShowAdvanceTools.state then
 		return

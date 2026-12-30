@@ -471,16 +471,16 @@ function ItemsTabClass:ItemsTab(build)
 		self:EditDisplayItemText()
 	end)
 	self.controls.displayItemTip = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 8, 100, 16 },
-[[^xDDB56BFrom the game
+[[^x9FD3DEFrom the game
 ^7Point at the item in game and press Ctrl+C,
 then come back here and press Ctrl+V.
 
-^xDDB56BFrom the lists on the left
+^x9FD3DEFrom the lists on the left
 ^7Ctrl+click an item to equip it, or drag it to a slot.
 Add Shift to use the second ring or weapon slot.
 Double-click an item to look at it or change it first.
 
-^xDDB56BFrom scratch
+^x9FD3DEFrom scratch
 ^7Use the buttons above.]])
 	self.controls.sharedItemList = new("SharedItemListControl"):SharedItemListControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 236, 340, 308 }, self, true)
 
@@ -4432,7 +4432,7 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 	-- Show flavour text:
 	if flavourText then
 		for _, line in ipairs(flavourText) do
-			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN SC ITALIC")
+			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN ITALIC")
 		end
 		tooltip:AddSeparator(14)
 	end

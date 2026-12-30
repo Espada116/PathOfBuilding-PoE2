@@ -215,9 +215,12 @@ function main:Init()
 		self.defaultItemAffixQuality = saved
 	end
 
-	self.anchorMain = new("Control"):Control(nil, { 4, 0, 0, 0 })
+	self.anchorMain = new("Control"):Control(nil, { 6, 0, 0, 0 })
+	self.anchorMain.x = function()
+		return self:IsHomePage() and self.modes.BUILD:GetPageMargin() or 6
+	end
 	self.anchorMain.y = function()
-		return self.screenH - 4
+		return self.screenH - (self:IsHomePage() and 16 or 6)
 	end
 	self.controls.options = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, 0, 68, 20 }, "Options", function()
 		self:OpenOptionsPopup()
@@ -244,6 +247,9 @@ function main:Init()
 		return not launch.updateCheckRunning
 	end
 	self.controls.forkLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -26, 0, 16 }, "")
+	self.controls.forkLabel.shown = function()
+		return not self:IsHomePage()
+	end
 	self.controls.forkLabel.label = function()
 		return "^8PoB Community Fork"
 	end
@@ -447,10 +453,12 @@ function main:OnFrame()
 	end
 
 	-- Draw main controls
-	Theme:Set("lineSoft")
-	DrawImage(nil, 0, self.screenH - 58, Theme.sideBarWidth, 58)
-	Theme:Set("bar")
-	DrawImage(nil, 0, self.screenH - 57, Theme.sideBarWidth - 1, 57)
+	if not self:IsHomePage() then
+		Theme:Set("bar")
+		DrawImage(nil, 0, self.screenH - 58, Theme.sideBarWidth, 58)
+		Theme:Set("lineSoft")
+		DrawImage(nil, 8, self.screenH - 58, Theme.sideBarWidth - 16, 1)
+	end
 	self:DrawControls(self.viewPort)
 
 	if self.popups[1] then
@@ -942,8 +950,8 @@ function main:OpenOptionsPopup(savedState)
 		local headerBGColor = Theme.colors.line
 		controls["section-" .. id .. "-bg"] = new("RectangleOutlineControl"):RectangleOutlineControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 8, currentY + 26, columnWidth - (scrollBarWidth * 2) - 17, 0 }, headerBGColor, 1)
 		nextRow(.2)
-		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 10, currentY, 0, 18 }, Theme.giltCode .. title)
-		controls["section-" .. id .. "-label"].font = "FONTIN SC"
+		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 10, currentY, 0, 18 }, Theme.accentCode .. title)
+		controls["section-" .. id .. "-label"].font = Theme.headingFont
 		nextRow(1.5)
 	end
 
@@ -1494,6 +1502,11 @@ function main:OpenAboutPopup(helpSectionIndex)
 		controls.changelog.controls.scrollBar.offset = helpSections[helpSectionIndex].height * textSize
 	end
 	self:OpenPopup(popupWidth, 628, "About", controls)
+end
+
+--- Whether the home page of a build is open, which has no side bar
+function main:IsHomePage()
+	return self.mode == "BUILD" and self.modes.BUILD.viewMode == "HOME"
 end
 
 function main:DrawBackground(viewPort, keepLayer)

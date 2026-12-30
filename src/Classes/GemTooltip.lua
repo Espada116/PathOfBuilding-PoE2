@@ -391,7 +391,7 @@ function GemTooltip.AddGemTooltip(tooltip, build, gemInstance, options)
 	if grantedEffect.flavourText and main.showFlavourText then
 		tooltip:AddSeparator(10)
 		for _, line in ipairs(grantedEffect.flavourText) do
-			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN SC ITALIC")
+			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN ITALIC")
 		end
 	end
 	if options.includeBuildPlannerNote then

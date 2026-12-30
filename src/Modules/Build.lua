@@ -106,30 +106,57 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 
 	local miscTooltip = new("Tooltip"):Tooltip()
 
-	-- Controls: header, left side
-	self.anchorTopBarLeft = new("Control"):Control(nil, { 8, 8, 0, 24 })
-	self.controls.back = new("ButtonControl"):ButtonControl({ "LEFT", self.anchorTopBarLeft, "RIGHT" }, { 0, 0, 72, 24 }, "< Builds", function()
+	-- Controls: header. The tabs follow the way back to the list of builds, the save buttons are at the other end
+	self.controls.back = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, Theme.headerHeight }, "Builds", function()
 		if self.unsaved then
 			self:OpenSavePopup("LIST")
 		else
 			self:CloseBuild()
 		end
 	end)
-	self.controls.back.textHeight = 16
-	self.controls.buildName = new("Control"):Control({ "LEFT", self.controls.back, "RIGHT" }, { 14, 0, 0, 24 })
-	self.controls.buildName.width = function(control)
-		-- Whatever is left between the back button and the character controls, after the save buttons
-		local limit = self.anchorTopBarRight:GetPos() - 94 - 160 - (self.controls.updateCharacter:IsShown() and 136 or 0)
-		local nameWidth = DrawStringWidth(22, "FONTIN SC", self.buildName)
-		self.strLimited = nameWidth > limit
-		return m_max(m_min(nameWidth, limit), 40)
+	self.controls.back.style = "TAB"
+	self.controls.back.tooltipText = "^7Back to your list of builds"
+	self.controls.updateCharacter = new("ButtonControl"):ButtonControl(nil, { function() return main.screenW - self:GetPageMargin() - 138 end, 9, 138, 34 }, function()
+		return self.importTab.updating and "Updating..." or self.importTab.updatedAt and GetTime() - self.importTab.updatedAt < 5000 and "Updated" or "Update character"
+	end, function()
+		self.importTab:UpdateCharacter()
+	end)
+	self.controls.updateCharacter.style = "PRIMARY"
+	self.controls.updateCharacter.textHeight = 16
+	self.controls.updateCharacter.shown = function()
+		return self.importTab ~= nil and self.importTab.lastCharacterHash ~= nil
 	end
+	self.controls.updateCharacter.enabled = function()
+		return not self.importTab.updating
+	end
+	self.controls.updateCharacter.tooltipText = "^7Gets your character as it is in the game now: level, passives, gear and skills.\nThis replaces what you changed in this build since the last time."
+	self.controls.saveAs = new("ButtonControl"):ButtonControl(nil, { function()
+		return (self.controls.updateCharacter:IsShown() and self.controls.updateCharacter:GetPos() - 8 or main.screenW - self:GetPageMargin()) - 74
+	end, 9, 74, 34 }, "Save as", function()
+		self:OpenSaveAsPopup()
+	end)
+	self.controls.saveAs.textHeight = 16
+	self.controls.saveAs.enabled = function()
+		return self.dbFileName
+	end
+	self.controls.save = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.saveAs, "LEFT" }, { -8, 0, 58, 34 }, "Save", function()
+		self:SaveDBFile()
+	end)
+	self.controls.save.textHeight = 16
+	self.controls.save.enabled = function()
+		return not self.dbFileName or self.unsaved
+	end
+	self.controls.save.tooltipText = "Save this build (Ctrl+S)"
+
+	-- Controls: top of the side bar, with who the character is
+	self.anchorSideBar = new("Control"):Control(nil, { 6, Theme.headerHeight + 10, 0, 0 })
+	self.controls.buildName = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 0, 296, 26 })
 	self.controls.buildName.Draw = function(control)
 		local x, y = control:GetPos()
 		local width, height = control:GetSize()
-		SetDrawColor(1, 1, 1)
+		self.strLimited = DrawStringWidth(26, Theme.headingFont, self.buildName) > width
 		SetViewport(x, y, width, height)
-		DrawString(0, 1, "LEFT", 22, "FONTIN SC", self.buildName)
+		DrawString(0, 0, "LEFT", 26, Theme.headingFont, Theme.headingCode..self.buildName)
 		SetViewport()
 		if control:IsMouseInBounds() then
 			SetDrawLayer(nil, 10)
@@ -143,92 +170,42 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			SetDrawLayer(nil, 0)
 		end
 	end
-	self.controls.save = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.buildName, "RIGHT" }, { 14, 0, 54, 24 }, "Save", function()
-		self:SaveDBFile()
-	end)
-	self.controls.save.textHeight = 16
-	self.controls.save.enabled = function()
-		return not self.dbFileName or self.unsaved
-	end
-	self.controls.save.tooltipText = "Save this build (Ctrl+S)"
-	self.controls.saveAs = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.save, "RIGHT" }, { 6, 0, 70, 24 }, "Save as", function()
-		self:OpenSaveAsPopup()
-	end)
-	self.controls.saveAs.textHeight = 16
-	self.controls.saveAs.enabled = function()
-		return self.dbFileName
-	end
-	self.controls.updateCharacter = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.saveAs, "RIGHT" }, { 6, 0, 130, 24 }, function()
-		return self.importTab.updating and "Updating..." or self.importTab.updatedAt and GetTime() - self.importTab.updatedAt < 5000 and "Updated" or "Update character"
-	end, function()
-		self.importTab:UpdateCharacter()
-	end)
-	self.controls.updateCharacter.textHeight = 16
-	self.controls.updateCharacter.shown = function()
-		return self.importTab ~= nil and self.importTab.lastCharacterHash ~= nil
-	end
-	self.controls.updateCharacter.enabled = function()
-		return not self.importTab.updating
-	end
-	self.controls.updateCharacter.tooltipText = "^7Gets your character as it is in the game now: level, passives, gear and skills.\nThis replaces what you changed in this build since the last time."
 
-	-- Controls: header, right side
-	self.anchorTopBarRight = new("Control"):Control(nil, { function() return main.screenW - 614 end, 8, 0, 24 })
-
-	-- Passive points sit at the end of the tab bar, one labelled counter for each pool
-	self.controls.pointDisplay = new("Control"):Control(nil, { 0, Theme.headerHeight, 0, Theme.tabBarHeight })
+	-- Passive points, one labelled counter for each pool
+	self.controls.pointDisplay = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 84, 300, 36 })
 	self.controls.pointDisplay.pools = { }
-	self.controls.pointDisplay.x = function(control)
-		return main.screenW - control:GetSize() - 8
-	end
-	self.controls.pointDisplay.width = function(control)
-		-- Shorten the labels, then drop them, when the tabs need the room
-		control.compact = main.screenW < 1420
-		control.noLabels = main.screenW < 1250
-		local width = 0
-		for _, pool in ipairs(control.pools) do
-			pool.str = s_format("%d / %d", pool.used, pool.max)
-			pool.shownLabel = control.compact and (pool.shortLabel or pool.label) or pool.label
-			if control.noLabels then
-				pool.shownLabel = ""
-			end
-			pool.labelWidth = pool.shownLabel == "" and 0 or DrawStringWidth(14, "VAR", pool.shownLabel) + 6
-			pool.x = width
-			pool.width = pool.labelWidth + DrawStringWidth(16, "VAR BOLD", pool.str) + 20
-			width = width + pool.width
-		end
-		return width
-	end
 	function self.controls.pointDisplay.GetHoveredPool(control)
+		if not control:IsShown() then
+			return
+		end
 		local x, y = control:GetPos()
 		local cursorX, cursorY = GetCursorPos()
 		if cursorY >= y and cursorY < y + control.height then
-			for _, pool in ipairs(control.pools) do
-				if cursorX >= x + pool.x and cursorX < x + pool.x + pool.width then
-					return pool
+			for index, pool in ipairs(control.pools) do
+				local poolX = x + (index - 1) * control.width / #control.pools
+				if cursorX >= poolX and cursorX < poolX + control.width / #control.pools then
+					return pool, index
 				end
 			end
 		end
 	end
 	self.controls.pointDisplay.Draw = function(control)
-		control:GetSize()
 		local x, y = control:GetPos()
-		local hovered = control:GetHoveredPool()
-		for _, pool in ipairs(control.pools) do
-			local poolX = x + pool.x
+		local poolWidth = m_floor(control.width / m_max(#control.pools, 1))
+		local hovered, hoveredIndex = control:GetHoveredPool()
+		for index, pool in ipairs(control.pools) do
+			local poolX = x + (index - 1) * poolWidth
 			if pool.allocMode and pool == hovered then
 				Theme:Set("hover")
-				DrawImage(nil, poolX, y, pool.width, control.height - 1)
+				Theme:Round(poolX, y, poolWidth - 2, control.height, 4)
 			end
 			-- Underline the pool that clicks on the tree will spend from
 			if self.viewMode == "TREE" and pool.allocMode == self.spec.allocMode then
 				SetDrawColor(pool.color or "^7")
-				DrawImage(nil, poolX + 10, y + control.height - 3, pool.width - 20, 2)
+				DrawImage(nil, poolX + 4, y + control.height - 2, poolWidth - 10, 2)
 			end
-			DrawString(poolX + 10, y + 10, "LEFT", 14, "VAR", (pool.color or Theme.mutedCode)..pool.shownLabel)
-			-- Without a label, colour is what tells the weapon sets apart
-			local numberColor = pool.used > pool.max and Theme.badCode or control.noLabels and pool.color or "^7"
-			DrawString(poolX + 10 + pool.labelWidth, y + 9, "LEFT", 16, "VAR BOLD", numberColor..pool.str)
+			DrawString(poolX + 4, y + 1, "LEFT", 14, "VAR", (pool.color or Theme.mutedCode)..(pool.shortLabel or pool.label))
+			DrawString(poolX + 4, y + 16, "LEFT", 16, "VAR BOLD", (pool.used > pool.max and Theme.badCode or "^7")..s_format("%d/%d", pool.used, pool.max))
 		end
 		if hovered then
 			SetDrawLayer(nil, 10)
@@ -241,11 +218,11 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			for line in control.req:gmatch("[^\n]+") do
 				miscTooltip:AddLine(16, "^7"..line)
 			end
-			miscTooltip:Draw(x + hovered.x, y, hovered.width, control.height, main.viewPort)
+			miscTooltip:Draw(x + (hoveredIndex - 1) * poolWidth, y, poolWidth, control.height, main.viewPort)
 			SetDrawLayer(nil, 0)
 		end
 	end
-	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "LEFT", self.anchorTopBarRight, "RIGHT" }, { 0, 0, 62, 24 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
+	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 32, 62, 22 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
 		self.characterLevelAutoMode = not self.characterLevelAutoMode
 		self.controls.levelScalingButton.label = self.characterLevelAutoMode and "Auto" or "Manual"
 		self.configTab:BuildModList()
@@ -258,7 +235,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		tooltip:AddLine(16, self.characterLevelAutoMode and "^7Level follows the number of passive points you have spent" or "^7Level is set by hand")
 		tooltip:AddLine(14, Theme.mutedCode..(self.characterLevelAutoMode and "Click to set it yourself" or "Click to work it out from your passive points"))
 	end
-	self.controls.characterLevel = new("EditControl"):EditControl({ "LEFT", self.controls.levelScalingButton, "RIGHT" }, { 6, 0, 112, 20 }, "", "Level", "%D", 3, function(buf)
+	self.controls.characterLevel = new("EditControl"):EditControl({ "LEFT", self.controls.levelScalingButton, "RIGHT" }, { 6, 0, 116, 22 }, "", "Level", "%D", 3, function(buf)
 		self.characterLevel = m_min(m_max(tonumber(buf) or 1, 1), 100)
 		self.configTab:BuildModList()
 		self.modFlag = true
@@ -295,7 +272,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			end
 		end
 	end
-	self.controls.classDrop = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.characterLevel, "RIGHT" }, { 6, 0, 100, 20 }, nil, function(index, value)
+	self.controls.classDrop = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.characterLevel, "RIGHT" }, { 6, 0, 110, 22 }, nil, function(index, value)
 		if value.classId ~= self.spec.curClassId then
 			if self.spec:CountAllocNodes() == 0 or self.spec:IsClassConnected(value.classId) then
 				self.spec:SelectClass(value.classId)
@@ -322,13 +299,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			end
 		end
 	end)
-	self.controls.ascendDrop = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.classDrop, "RIGHT" }, { 6, 0, 150, 20 }, nil, function(index, value)
+	self.controls.ascendDrop = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.levelScalingButton, "BOTTOMLEFT" }, { 0, 4, 147, 22 }, nil, function(index, value)
 		self.spec:SelectAscendClass(value.ascendClassId)
 		self.spec:AddUndoState()
 		self.spec:SetWindowTitleWithBuildClass()
 		self.buildFlag = true
 	end)
-	self.controls.buildLoadouts = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.ascendDrop, "RIGHT" }, { 6, 0, 158, 20 }, {}, function(index, value)
+	self.controls.buildLoadouts = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.ascendDrop, "RIGHT" }, { 6, 0, 147, 22 }, {}, function(index, value)
 		if value == "^7^7Loadouts:" or value == "^7^7-----" then
 			self.controls.buildLoadouts:SetSel(1)
 			return
@@ -368,11 +345,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.minionDisplayStats = displayStatsModule.minionDisplayStats
 	self.extraSaveStats = displayStatsModule.extraSaveStats
 
-	-- Controls: Side bar
-	self.anchorSideBar = new("Control"):Control(nil, { 6, Theme.headerHeight + 8, 0, 0 })
-
-	-- Controls: tab bar, in the order of the Ctrl+number shortcuts
-	local lastTab
+	-- Controls: tabs, in the order of the Ctrl+number shortcuts
+	local lastTab = self.controls.back
 	for _, tab in ipairs({
 		{ id = "modeHome", mode = "HOME", label = "Home", key = "Ctrl+H", desc = "Your whole character on one page" },
 		{ id = "modeTree", mode = "TREE", label = "Tree", key = "Ctrl+1", desc = "Allocate passives and ascendancy" },
@@ -390,7 +364,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		local function getLabel()
 			return main.screenW < 1400 and tab.short or tab.label
 		end
-		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, getLabel, function()
+		local control = new("ButtonControl"):ButtonControl({ "LEFT", lastTab, "RIGHT" }, { 0, 0, 0, Theme.headerHeight }, getLabel, function()
 			if tab.mode == "IMPORT" then
 				self:OpenImportTab()
 			else
@@ -400,7 +374,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		control.style = "TAB"
 		control.textHeight = 16
 		control.width = function()
-			return DrawStringWidth(16, "VAR", getLabel()) + (main.screenW < 1400 and 9 or 24)
+			return DrawStringWidth(16, "VAR", getLabel()) + self:GetTabPadding() * 2
 		end
 		control.locked = function() return self.viewMode == tab.mode end
 		control.tooltipFunc = function(tooltip)
@@ -411,8 +385,16 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.controls[tab.id] = control
 		lastTab = control
 	end
+	self.controls.back.textHeight = 16
+	self.controls.back.x = function()
+		return self:GetPageMargin() - self:GetTabPadding()
+	end
+	self.controls.back.width = function()
+		return DrawStringWidth(16, "VAR", "Builds") + self:GetTabPadding() * 2
+	end
+	self.lastTab = lastTab
 	-- Skills
-	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 0, 300, 14 }, "^7Main Skill:")
+	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 128, 300, 14 }, "^7Main Skill:")
 	self.controls.mainSocketGroup = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillLabel, "BOTTOMLEFT" }, { -2, 4, 300, 20 }, nil, function(index, value)
 		self.mainSocketGroup = index
 		self.modFlag = true
@@ -538,7 +520,12 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 300, 20 }, "What does this DPS count?", function()
 		damageDetails.Open(self)
 	end)
-	self.controls.damageDetails.textHeight = 14
+	self.controls.damageDetails.textHeight = function()
+		return self.viewMode == "HOME" and 16 or 14
+	end
+	self.controls.damageDetails.style = function()
+		return self.viewMode == "HOME" and "LINK" or nil
+	end
 	self.controls.damageDetails.tooltipText = "^7Charges, buffs and other things that this number takes for granted, and your DPS without each one"
 	self.controls.damageDetails.shown = function()
 		return self.controls.summary:IsShown()
@@ -561,6 +548,40 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.warnings = new("BuildAdviceControl"):BuildAdviceControl({ "TOPLEFT", self.controls.statBox, "BOTTOMLEFT", true }, { 0, 4, 300, 0 }, self)
 	self.controls.warnings.shown = false
 	self.controls.firstSteps = new("FirstStepsControl"):FirstStepsControl(self)
+
+	-- The home page has no side bar. It shows the numbers and the advice in its own places.
+	self.anchorSideBar.shown = function()
+		return self.viewMode ~= "HOME"
+	end
+	for _, name in ipairs({ "mainSkillLabel", "mainSocketGroup", "mainSkill", "statSet", "mainSkillPart", "mainSkillStageCountLabel", "mainSkillStageCount",
+		"mainSkillMineCountLabel", "mainSkillMineCount", "mainSkillMinion", "mainSkillMinionLibrary", "mainSkillBeastLibrary", "mainSkillMinionSkill", "mainSkillMinionSkillStatSet", "statBox" }) do
+		local control = self.controls[name]
+		local isShown = control.IsShown
+		control.IsShown = function(control)
+			return self.viewMode ~= "HOME" and isShown(control)
+		end
+	end
+	for name, getRect in pairs({ summary = "GetSummaryRect", damageDetails = "GetDetailsRect", warnings = "GetAdviceRect" }) do
+		local control = self.controls[name]
+		local getPos, getSize = control.GetPos, control.GetSize
+		control.GetPos = function(control)
+			if self.viewMode == "HOME" then
+				local x, y = self.homeTab[getRect](self.homeTab)
+				return x, y
+			end
+			return getPos(control)
+		end
+		control.GetSize = function(control)
+			if self.viewMode == "HOME" then
+				local _, _, width, height = self.homeTab[getRect](self.homeTab)
+				return width, height
+			end
+			return getSize(control)
+		end
+	end
+	self.controls.summary.IsShown = function(control)
+		return self.viewMode ~= "HOME" or not self.homeTab.isEmpty
+	end
 
 	-- Initialise build components
 	self.latestTree = main.tree[latestTreeVersion]
@@ -1155,7 +1176,7 @@ function buildMode:EstimatePlayerProgress()
 		self.Act = act
 
 		local pointPools = wipeTable(self.controls.pointDisplay.pools)
-		t_insert(pointPools, { label = "Passives", shortLabel = "", name = "Passive points", used = normalPassives, max = usedMax, allocMode = 0 })
+		t_insert(pointPools, { label = "Passives", name = "Passive points", used = normalPassives, max = usedMax, allocMode = 0 })
 		for set = 1, weaponSetCount do
 			t_insert(pointPools, { label = "Set "..set, name = "Weapon set "..set.." points", used = weaponSetUsed[set], max = weaponSetMax, allocMode = set, color = colorCodes["WEAPONSET"..set] })
 		end
@@ -1349,6 +1370,22 @@ function buildMode:ResetModFlags()
 	self.calcsTab.modFlag = false
 end
 
+--- How far the header and the home page stay from the edge of the window
+function buildMode:GetPageMargin()
+	return main.screenW < 1500 and 24 or 40
+end
+
+--- The space on either side of the text of a tab, which gets smaller when the tabs need the room
+function buildMode:GetTabPadding()
+	if self.tabPaddingWidth ~= main.screenW then
+		self.tabPaddingWidth, self.tabPadding = main.screenW, 0
+		local textWidth = self.lastTab:GetPos() + self.lastTab:GetSize() - self.controls.back:GetPos()
+		local count = 13
+		self.tabPadding = m_max(4, m_min(14, m_floor((main.screenW - self:GetPageMargin() - 330 - textWidth) / count / 2)))
+	end
+	return self.tabPadding
+end
+
 function buildMode:OnFrame(inputEvents)
 	-- Stop at drawing the background if the loaded build needs to be converted
 	if not self.targetVersion then
@@ -1495,8 +1532,9 @@ function buildMode:OnFrame(inputEvents)
 	self:RefreshSkillSelectControls(self.controls, self.mainSocketGroup, "")
 
 	-- Draw contents of current tab
-	local sideBarWidth = Theme.sideBarWidth
-	local tabTop = Theme.headerHeight + Theme.tabBarHeight
+	local isHome = self.viewMode == "HOME"
+	local sideBarWidth = isHome and 0 or Theme.sideBarWidth
+	local tabTop = Theme.headerHeight
 	local tabViewPort = {
 		x = sideBarWidth,
 		y = tabTop,
@@ -1540,23 +1578,21 @@ function buildMode:OnFrame(inputEvents)
 
 	SetDrawLayer(5)
 
-	-- Draw header background
-	Theme:Set("bar")
-	DrawImage(nil, 0, 0, main.screenW, Theme.headerHeight)
-	Theme:Set("lineSoft")
-	DrawImage(nil, 0, Theme.headerHeight - 1, main.screenW, 1)
-
-	-- Draw tab bar background
-	Theme:Set("panel")
-	DrawImage(nil, sideBarWidth, Theme.headerHeight, main.screenW - sideBarWidth, Theme.tabBarHeight)
-	Theme:Set("lineSoft")
-	DrawImage(nil, sideBarWidth, tabTop - 1, main.screenW - sideBarWidth, 1)
-
-	-- Draw side bar background
-	Theme:Set("panel")
-	DrawImage(nil, 0, Theme.headerHeight, sideBarWidth - 1, main.screenH - Theme.headerHeight)
-	Theme:Set("lineSoft")
-	DrawImage(nil, sideBarWidth - 1, Theme.headerHeight, 1, main.screenH - Theme.headerHeight)
+	if isHome then
+		-- The art goes on behind the header
+		Theme:Set("canvas", 0.92)
+		DrawImage(nil, 0, 0, main.screenW, 24)
+		Theme:Fade(0, 24, main.screenW, 96, "TOP")
+	else
+		-- Draw side bar background
+		Theme:Set("bar")
+		DrawImage(nil, 0, tabTop, sideBarWidth, main.screenH - tabTop)
+		-- Draw header background
+		Theme:Set("canvas")
+		DrawImage(nil, 0, 0, main.screenW, tabTop)
+		Theme:Set("lineSoft")
+		DrawImage(nil, 0, tabTop - 1, main.screenW, 1)
+	end
 
 	local hovered = self.controls.statBox.hoveredLine or self.controls.summary.hoveredLine
 	self:SetDisplayStat(hovered, false)
