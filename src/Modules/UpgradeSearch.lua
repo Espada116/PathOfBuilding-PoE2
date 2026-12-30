@@ -15,6 +15,7 @@ local dkjson = require "dkjson"
 local tradeHelpers = require("Classes.TradeHelpers")
 
 local uniqueJewels = LoadModule("Modules/UniqueJewels")
+local jewelOptions = LoadModule("Modules/JewelOptions")
 
 local realm = "poe2"
 -- Items looked at for each search
@@ -24,9 +25,10 @@ local itemsPerSearch = 20
 local UpgradeSearch = { }
 UpgradeSearch.__index = UpgradeSearch
 
---- What counts, by focus: how much a percent of damage and a percent of hit pool are worth
+--- What counts, by focus: how much a percent of damage and a percent of hit pool are worth.
+--- With 'keepDPS' something that lowers damage is never an upgrade.
 UpgradeSearch.focusList = {
-	{ id = "DAMAGE", label = "Damage", dps = 1, pool = 0.25 },
+	{ id = "DAMAGE", label = "Damage", dps = 10, pool = 1, keepDPS = true },
 	{ id = "BOTH", label = "Both", dps = 1, pool = 1 },
 	{ id = "SURVIVAL", label = "Survival", dps = 0.25, pool = 1 },
 }
@@ -40,7 +42,7 @@ UpgradeSearch.currencyList = {
 function UpgradeSearch.New(build)
 	return setmetatable({
 		build = build,
-		focus = "BOTH",
+		focus = "DAMAGE",
 		currency = "exalted",
 		leagues = nil,
 		-- By slot name
@@ -59,7 +61,7 @@ function UpgradeSearch:GetFocus()
 			return focus
 		end
 	end
-	return self.focusList[2]
+	return self.focusList[1]
 end
 
 function UpgradeSearch:IsSignedIn()
@@ -80,7 +82,8 @@ function UpgradeSearch:GetRows()
 		end
 		row.slot, row.label, row.item = slot, label, item
 		if isJewel and not row.kind then
-			row.kind = uniqueJewels.GetName(item) or item and item.baseName and item.baseName:match("^Time%-Lost") and "RADIUS" or "BASE"
+			local worn = uniqueJewels.GetName(item)
+			row.kind = worn and not uniqueJewels.Get(worn).options and worn or item and item.baseName and item.baseName:match("^Time%-Lost") and "RADIUS" or "BASE"
 		end
 		t_insert(list, row)
 	end
@@ -117,6 +120,12 @@ end
 ---@return table? jewel From UniqueJewels
 function UpgradeSearch:GetUnique(row)
 	return row.kind and uniqueJewels.Get(row.kind)
+end
+
+--- Whether a row first has to find out which version of its jewel is best. That needs no trade site.
+function UpgradeSearch:IsRanking(row)
+	local unique = self:GetUnique(row)
+	return unique ~= nil and unique.options ~= nil and not row.option
 end
 
 --- Another socket that already has the unique jewel that a row looks for. All of these can only be worn once.
@@ -178,7 +187,9 @@ end
 
 --- Works through whatever is going on. To be called every frame.
 function UpgradeSearch:OnFrame()
-	if self.generator then
+	if self.ranking then
+		self:ContinueRanking()
+	elseif self.generator then
 		self.generator:OnFrame()
 	end
 	self:GetTrade().tradeQueryRequests:ProcessQueue(function(seconds)
@@ -187,7 +198,7 @@ function UpgradeSearch:OnFrame()
 	if self.waitUntil and os.time() >= self.waitUntil then
 		self.waitUntil = nil
 	end
-	if not self.current and self.queue[1] and not self.validating and self.league then
+	if not self.current and self.queue[1] and (self:IsRanking(self.queue[1]) or not self.validating and self.league) then
 		self:Begin(t_remove(self.queue, 1))
 	end
 end
@@ -251,6 +262,7 @@ function UpgradeSearch:Stop()
 		row.state = row.results and "DONE" or nil
 	end
 	self.queue = { }
+	self.ranking = nil
 	if self.current then
 		self.current.state = self.current.results and "DONE" or nil
 		self.current = nil
@@ -300,6 +312,21 @@ function UpgradeSearch:Begin(row)
 		self:Finish(row, "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one.")
 		return
 	end
+	if self:IsRanking(row) then
+		row.options = nil
+		self.ranking = coroutine.create(function()
+			local calcFunc, base = self:GetCalculator(row)
+			return jewelOptions.Rank(self.build, calcFunc, base, row, unique, uniqueJewels.GetOptions(unique.name), function(base, output)
+				return self:Measure(base, output)
+			end, self:GetNodeScores(row))
+		end)
+		return
+	end
+	if row.option then
+		row.byPrice = true
+		self:Send(row, self:GetOptionQuery(unique, row.option), runId)
+		return
+	end
 	generator.lastMaxPrice = self.budget
 	generator.lastMaxPriceTypeIndex = nil
 	-- No use for items that can't be worn yet
@@ -337,6 +364,59 @@ function UpgradeSearch:Begin(row)
 	})
 	if not generator.calcContext.co then
 		self:Finish(row, "The trade site can't search for this kind of item by stats.")
+	end
+end
+
+function UpgradeSearch:ContinueRanking()
+	local row = self.current
+	local ok, options = coroutine.resume(self.ranking)
+	if not ok then
+		self.ranking = nil
+		self:Finish(row, "Couldn't compare the versions of this jewel.")
+		if launch.devMode then
+			error(options)
+		end
+	elseif coroutine.status(self.ranking) == "dead" then
+		self.ranking = nil
+		row.options = options
+		row.optionsRevision = self.build.outputRevision
+		self:Finish(row)
+	end
+end
+
+--- What single passives are worth to the character without the jewel in a socket. Kept until the build changes.
+function UpgradeSearch:GetNodeScores(row)
+	local key = self.build.outputRevision .. ":" .. self.focus .. ":" .. row.slotName
+	if self.nodeScoresKey ~= key then
+		self.nodeScoresKey, self.nodeScores = key, { }
+	end
+	return self.nodeScores
+end
+
+--- Asks for the cheapest copies of one version of a unique jewel
+function UpgradeSearch:GetOptionQuery(unique, option)
+	local filters = { }
+	if self.budget then
+		filters.trade_filters = { filters = { price = { option = self.currency, max = self.budget } } }
+	end
+	return {
+		name = unique.name,
+		type = unique.base,
+		status = { option = "securable" },
+		filters = next(filters) and filters or nil,
+		stats = { { type = "and", filters = { { id = option.entry.id, value = option.value } } } },
+	}
+end
+
+--- Goes on to the copies of one version that are for sale, or with nil back to the list of versions
+function UpgradeSearch:PickOption(row, option)
+	if row == self.current then
+		self:Stop()
+	end
+	row.option = option
+	row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+	if option then
+		self:Search({ row })
 	end
 end
 
@@ -405,6 +485,10 @@ function UpgradeSearch:Send(row, query, runId, swapped)
 	})
 end
 
+local function getDPS(output)
+	return data.powerStatList.GetFromOutput(output, { stat = "FullDPS" }, true)
+end
+
 local function getPercent(base, output, stat)
 	local old, new = data.powerStatList.GetFromOutput(base, stat, true), data.powerStatList.GetFromOutput(output, stat, true)
 	if old <= 0 or old == m_huge or new == m_huge then
@@ -413,12 +497,32 @@ local function getPercent(base, output, stat)
 	return (new / old - 1) * 100
 end
 
---- What wearing an item in a row's slot would do
-function UpgradeSearch:GetGain(row, item, calcFunc, base)
+--- The calculator, and what the character has now
+function UpgradeSearch:GetCalculator(row)
+	local calcFunc, base = self.build.calcsTab:GetMiscCalculator()
+	if self:IsTriedOn(row) then
+		-- Keep comparing with the item that the character really wears
+		base = calcFunc({ repSlotName = row.slotName, repItem = self.build.itemsTab.items[row.previousItemId] })
+	end
+	return calcFunc, base
+end
+
+--- How much damage and hit pool change, weighed by the focus
+function UpgradeSearch:Measure(base, output)
 	local focus = self:GetFocus()
-	local output = calcFunc({ repSlotName = row.slotName, repItem = item })
 	local gain = { dps = getPercent(base, output, { stat = "FullDPS" }), pool = getPercent(base, output, { stat = "TotalEHP" }) }
-	gain.score = gain.dps * focus.dps + gain.pool * focus.pool
+	gain.score = (gain.dps * focus.dps + gain.pool * focus.pool) / math.max(focus.dps, focus.pool)
+	if focus.keepDPS and gain.dps <= -0.05 then
+		gain.score = math.min(gain.score, gain.dps)
+	end
+	gain.oldDPS, gain.newDPS = getDPS(base), getDPS(output)
+	return gain
+end
+
+--- What wearing an item in a row's slot would do. With a version of a jewel picked, that includes the passives for it.
+function UpgradeSearch:GetGain(row, item, calcFunc, base)
+	local output = calcFunc({ repSlotName = row.slotName, repItem = item, addNodes = row.option and row.option.nodes })
+	local gain = self:Measure(base, output)
 	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
 		local short = (output["Req" .. attr] or 0) - (output[attr] or 0)
 		if short > 0 and short > (base["Req" .. attr] or 0) - (base[attr] or 0) then
@@ -440,11 +544,7 @@ function UpgradeSearch:GetBetter(row, sortBy)
 	if row.key ~= key then
 		row.key = key
 		row.better = nil
-		local calcFunc, base = self.build.calcsTab:GetMiscCalculator()
-		if self:IsTriedOn(row) then
-			-- Keep comparing with the item that the character really wears
-			base = calcFunc({ repSlotName = row.slotName, repItem = self.build.itemsTab.items[row.previousItemId] })
-		end
+		local calcFunc, base = self:GetCalculator(row)
 		for _, result in ipairs(row.results) do
 			result.item = result.item or new("Item"):Item(result.item_string)
 			result.gain = self:GetGain(row, result.item, calcFunc, base)

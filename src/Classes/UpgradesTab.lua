@@ -11,6 +11,7 @@ local t_insert = table.insert
 
 local upgradeSearch = LoadModule("Modules/UpgradeSearch")
 local guideGains = LoadModule("Modules/GuideGains")
+local jewelOptions = LoadModule("Modules/JewelOptions")
 local uniqueJewels = LoadModule("Modules/UniqueJewels")
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
 
@@ -20,6 +21,7 @@ local listWidth, rowHeight = 316, 44
 -- Above the results: what's worn now and the buttons
 local titleHeight = 92
 local resultHeight = 62
+local optionHeight = 80
 local maxResults = 20
 local gainCode = "^x55B36A"
 
@@ -40,7 +42,7 @@ function UpgradesTabClass:UpgradesTab(build)
 	controls.league = new("DropDownControl"):DropDownControl({ "LEFT", controls.leagueLabel, "RIGHT" }, { 8, 0, 180, 22 }, { "Loading..." }, function(_, league)
 		if search.league ~= league then
 			search.league = league
-			self:ForgetResults()
+			self:ForgetResults(true)
 		end
 	end)
 	controls.league.enabled = function()
@@ -51,14 +53,14 @@ function UpgradesTabClass:UpgradesTab(build)
 		local budget = tonumber(buf)
 		search.budget = budget and budget > 0 and budget or nil
 		self.modFlag = true
-		self:ForgetResults()
+		self:ForgetResults(true)
 	end)
 	controls.budget:SetPlaceholder("Any")
 	controls.currency = new("DropDownControl"):DropDownControl({ "LEFT", controls.budget, "RIGHT" }, { 4, 0, 124, 22 }, search.currencyList, function(_, currency)
 		search.currency = currency.id
 		self.modFlag = true
 		if search.budget then
-			self:ForgetResults()
+			self:ForgetResults(true)
 		end
 	end)
 	controls.focusLabel = new("LabelControl"):LabelControl({ "LEFT", controls.currency, "RIGHT" }, { 18, 0, 0, 14 }, "^7I want more")
@@ -78,7 +80,7 @@ function UpgradesTabClass:UpgradesTab(build)
 		controls["focus" .. focus.id] = button
 		lastControl = button
 	end
-	controls.focusDAMAGE.tooltipText = "^7Mostly your main skill's DPS. Hit pool still counts for a quarter."
+	controls.focusDAMAGE.tooltipText = "^7Ranks by your main skill's DPS. Nothing that lowers it is listed as an upgrade.\nHit pool only decides between items with about the same DPS."
 	controls.focusBOTH.tooltipText = "^7A percent of DPS counts as much as a percent of hit pool"
 	controls.focusSURVIVAL.tooltipText = "^7Mostly your hit pool: how much damage you can take. DPS still counts for a quarter."
 
@@ -122,9 +124,18 @@ function UpgradesTabClass:UpgradesTab(build)
 	-- The picked slot
 	local resultsX = margin + listWidth + 14
 	controls.find = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { resultsX + padding, bodyTop + 58, 150, 24 }, function()
+		if search:IsRanking(self.row) then
+			return "Show best " .. search:GetUnique(self.row).options
+		elseif self.row.option then
+			return search:IsSignedIn() and "Search again" or "Search in browser"
+		end
 		return not search:IsSignedIn() and "Search in browser" or search:GetUnique(self.row) and "Find best copies" or "Find upgrades"
 	end, function()
-		search:Search({ self.row })
+		if self.row.option then
+			search:PickOption(self.row, self.row.option)
+		else
+			search:Search({ self.row })
+		end
 	end)
 	controls.find.style = "PRIMARY"
 	controls.find.textHeight = 16
@@ -132,7 +143,7 @@ function UpgradesTabClass:UpgradesTab(build)
 		return self.row ~= nil
 	end
 	controls.find.enabled = function()
-		return search.league ~= nil and self.row.state ~= "WAITING" and self.row ~= search.current
+		return (search.league ~= nil or search:IsRanking(self.row)) and self.row.state ~= "WAITING" and self.row ~= search.current
 	end
 	self.kindList = {
 		{ label = "Regular jewels", id = "BASE", note = "Rubies, Emeralds, Sapphires and Diamonds with stats of their own" },
@@ -162,6 +173,17 @@ function UpgradesTabClass:UpgradesTab(build)
 	controls.putBack.textHeight = 14
 	controls.putBack.shown = function()
 		return self.row ~= nil and search:IsTriedOn(self.row)
+	end
+	controls.back = new("ButtonControl"):ButtonControl({ "LEFT", controls.jewelKind, "RIGHT" }, { 14, 0, 130, 22 }, "Back to the list", function()
+		search:PickOption(self.row, nil)
+		controls.resultScroll:SetOffset(0)
+	end)
+	controls.back.x = function()
+		return search:IsTriedOn(self.row) and 14 + 130 + 6 or 14
+	end
+	controls.back.textHeight = 14
+	controls.back.shown = function()
+		return self.row ~= nil and self.row.option ~= nil
 	end
 	controls.sort = new("DropDownControl"):DropDownControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - padding, bodyTop + 59, 130, 22 }, {
 		{ label = "Biggest gain", id = "GAIN" }, { label = "Best value", id = "VALUE" }, { label = "Cheapest", id = "PRICE" },
@@ -212,6 +234,35 @@ function UpgradesTabClass:UpgradesTab(build)
 		try.shown = isShown
 		controls["buy" .. index], controls["try" .. index] = buy, try
 	end
+	-- The versions of a jewel
+	for index = 1, 40 do
+		local function getOption()
+			return self.row and search:IsRanking(self.row) and self.row.options and self.row.options[index]
+		end
+		local prices = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, 0, 96, 24 }, function()
+			return search:IsSignedIn() and "See prices" or "Search site"
+		end, function()
+			search:PickOption(self.row, getOption())
+			controls.resultScroll:SetOffset(0)
+		end)
+		prices.x = function()
+			return -margin - padding - (self.controls.resultScroll:IsShown() and 14 or 0)
+		end
+		prices.y = function()
+			return self:GetResultY(index) + 18
+		end
+		prices.textHeight = 14
+		prices.tooltipText = "^7The cheapest copies of this version on the trade site"
+		prices.enabled = function()
+			return search.league ~= nil
+		end
+		prices.shown = function()
+			local option = getOption()
+			local y = self:GetResultY(index)
+			return option and option.entry ~= nil and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
+		end
+		controls["prices" .. index] = prices
+	end
 
 	controls.listScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPLEFT", self, "TOPLEFT" }, { margin + listWidth - 15, bodyTop + 1, 14, 0 }, rowHeight, "VERTICAL", true)
 	controls.resultScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - 1, bodyTop + titleHeight, 14, 0 }, resultHeight, "VERTICAL", true)
@@ -220,14 +271,16 @@ end
 
 function UpgradesTabClass:HasSettings()
 	local search = self.search
-	return search.focus ~= "BOTH" or search.budget ~= nil or search.currency ~= "exalted"
+	return search.focus ~= "DAMAGE" or search.budget ~= nil or search.currency ~= "exalted"
 end
 
 function UpgradesTabClass:Load(xml)
 	local search = self.search
 	local attrib = xml.attrib or { }
+	-- "Both" used to be the default, so in 'focus' it says nothing about what the user wants
+	local wanted = attrib.rankBy or attrib.focus ~= "BOTH" and attrib.focus
 	for _, focus in ipairs(search.focusList) do
-		if focus.id == attrib.focus then
+		if focus.id == wanted then
 			search.focus = focus.id
 		end
 	end
@@ -244,7 +297,7 @@ end
 
 function UpgradesTabClass:Save(xml)
 	local search = self.search
-	xml.attrib = { focus = search.focus, currency = search.currency, budget = search.budget and tostring(search.budget) }
+	xml.attrib = { rankBy = search.focus, currency = search.currency, budget = search.budget and tostring(search.budget) }
 end
 
 --- Whether the main skill has no DPS that items could raise
@@ -258,10 +311,14 @@ function UpgradesTabClass:IsBusy()
 end
 
 --- What was found no longer answers the question
-function UpgradesTabClass:ForgetResults()
+---@param keepOptions boolean? Whether the ranking of versions still holds
+function UpgradesTabClass:ForgetResults(keepOptions)
 	self.search:Stop()
 	for _, row in pairs(self.search.rows) do
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+		if not keepOptions then
+			row.options, row.option = nil, nil
+		end
 	end
 end
 
@@ -273,6 +330,7 @@ function UpgradesTabClass:SetKind(kind)
 			self.search:Stop()
 		end
 		row.kind = kind
+		row.options, row.option = nil, nil
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
 		self.controls.resultScroll:SetOffset(0)
 	end
@@ -295,7 +353,9 @@ end
 --- Copies of a unique all have the same name, so their modifiers are listed instead
 function UpgradesTabClass:GetResultHeight()
 	local row = self.row
-	if not row or not row.better or not self.search:GetUnique(row) then
+	if row and self.search:IsRanking(row) then
+		return optionHeight
+	elseif not row or not row.better or not self.search:GetUnique(row) then
 		return resultHeight
 	end
 	local count = 1
@@ -322,6 +382,39 @@ local function describeGain(gain)
 	return text and (gain.score >= 0 and gainCode or Theme.badCode) .. text or Theme.mutedCode .. "no change"
 end
 
+local function formatDPS(value)
+	return formatNumSep(s_format("%.0f", value))
+end
+
+--- Total DPS now and after, and what happens to the hit pool
+local function describeTotals(gain)
+	if gain.oldDPS <= 0 and gain.newDPS <= 0 then
+		return describeGain(gain)
+	end
+	local color = gain.dps >= 0.05 and gainCode or gain.dps <= -0.05 and Theme.badCode
+	local text = Theme.mutedCode .. "DPS " .. formatDPS(gain.oldDPS) .. " to " .. (color or "^7") .. formatDPS(gain.newDPS)
+	text = text .. (color and s_format(" (%+.1f%%)", gain.dps):gsub("%.0%%", "%%") or Theme.mutedCode .. " (no change)")
+	if gain.pool >= 0.05 or gain.pool <= -0.05 then
+		text = text .. Theme.mutedCode .. "    Hit pool " .. (gain.pool > 0 and gainCode or Theme.badCode) .. s_format("%+.1f%%", gain.pool):gsub("%.0%%", "%%")
+	end
+	return text
+end
+
+--- How the versions of a jewel were compared
+function UpgradesTabClass:GetOptionsNote(row)
+	local unique = self.search:GetUnique(row)
+	if not row.option and row.optionsRevision ~= self.build.outputRevision then
+		return "Your build changed since this list was made. Press the button below to make it again."
+	elseif row.option then
+		return "The cheapest copies" .. (row.option.nodes and unique.base ~= "Timeless Jewel" and ". Gains include taking the passives from the list." or ".")
+	elseif unique.name == "Voices" then
+		return "More sockets are better. What you gain depends on the jewels you put in."
+	elseif unique.base == "Timeless Jewel" then
+		return "Ranked by keystone. What the number on a copy does isn't known to this app, so it can't rank numbers."
+	end
+	return s_format("Gains are with the best %d passives each one opens up, compared to what you have now.", unique.name == "Split Personality" and jewelOptions.startPoints or jewelOptions.points)
+end
+
 --- What the search is doing
 function UpgradesTabClass:GetStatus()
 	local search = self.search
@@ -333,6 +426,8 @@ function UpgradesTabClass:GetStatus()
 		return Theme.badCode .. "Couldn't get the list of leagues from the trade site."
 	elseif not self:IsBusy() and self:HasNoDamage() then
 		return Theme.badCode .. "Your main skill does no damage by itself, so only hit pool counts. Pick another main skill at the top left."
+	elseif not self:IsBusy() and self.row and search:GetUnique(self.row) and search:GetUnique(self.row).options and (self.row.options or self.row.option) then
+		return "^7" .. self:GetOptionsNote(self.row)
 	elseif not self:IsBusy() and self.row and self.row.byPrice and self.row.results then
 		return "^7Found none with modifiers that raise your DPS or hit pool, so these are the cheapest ones."
 	elseif not self:IsBusy() then
@@ -380,6 +475,8 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 			tag = Theme.mutedCode .. "Next up"
 		elseif row.state == "FAILED" then
 			tag = Theme.badCode .. "Didn't work"
+		elseif row.options and row.options[1] and row.options[1].gain and row.options[1].reachable ~= false and not row.results then
+			tag = row.options[1].gain.score >= 0.1 and describeGain(row.options[1].gain) or Theme.mutedCode .. "Nothing better"
 		elseif row.best then
 			tag = describeGain(row.best.gain)
 		elseif row.results then
@@ -400,11 +497,13 @@ end
 function UpgradesTabClass:GetMessage(row)
 	local search = self.search
 	if row == search.current then
-		return row.state == "WEIGHTS" and "Working out which stats help you most..." or "Searching the trade site..."
+		return self.search:IsRanking(row) and s_format("Trying version %d of %d on your character...", row.optionIndex or 1, #uniqueJewels.GetOptions(row.kind)) or row.state == "WEIGHTS" and "Working out which stats help you most..." or "Searching the trade site..."
 	elseif row.state == "WAITING" then
 		return "This one is in line."
 	elseif row.state == "FAILED" then
 		return row.errMsg
+	elseif row.state == "OPENED" and row.option then
+		return "The search for this version is open in your browser."
 	elseif row.state == "OPENED" then
 		return "The search is open in your browser, with the stats that help you most at the top."
 	elseif row.results and not row.results[1] then
@@ -415,12 +514,71 @@ function UpgradesTabClass:GetMessage(row)
 		local other = search:GetOtherSocket(row)
 		if other then
 			return "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one."
+		elseif search:IsRanking(row) then
+			return not row.options and "Ranks the versions of this jewel for your build. You can then see prices for each." or nil
 		elseif search:GetUnique(row) then
 			return "Finds the copies on sale that are best for your build, and tries each one in this socket."
 		end
 		return row.isJewel and "Finds jewels with the stats that help you most, and tries each one in this socket."
 			or "Finds items with the stats that help you most, and tries each one on your character."
 	end
+end
+
+--- The passives to take with a version, and what they do
+function UpgradesTabClass:AddOptionTooltip(option)
+	local nodes = { }
+	for node in pairs(option.nodes) do
+		t_insert(nodes, node)
+	end
+	table.sort(nodes, function(a, b)
+		if (a.type == "Normal") ~= (b.type == "Normal") then
+			return b.type == "Normal"
+		elseif a.dn ~= b.dn then
+			return a.dn < b.dn
+		end
+		return tostring(a.id) < tostring(b.id)
+	end)
+	self.tooltip:Clear()
+	for _, node in ipairs(nodes) do
+		self.tooltip:AddLine(16, (node.type == "Normal" and "^7" or Theme.giltCode) .. node.dn)
+		for _, line in ipairs(node.sd or { }) do
+			self.tooltip:AddLine(14, colorCodes.MAGIC .. line)
+		end
+		self.tooltip:AddSeparator(6)
+	end
+end
+
+function UpgradesTabClass:DrawOptions(options, x, y, width)
+	local scroll = self.controls.resultScroll
+	scroll:SetContentDimension(#options * optionHeight, scroll.height)
+	SetViewport(x + 1, y + titleHeight, width - 2, scroll.height)
+	local textWidth = width - padding * 2 - 96 - 20
+	local cursorX, cursorY = GetCursorPos()
+	local areaY = y + titleHeight
+	for index, option in ipairs(options) do
+		local top = (index - 1) * optionHeight - scroll.offset
+		if top > -optionHeight and top < scroll.height then
+			Theme:Set("lineSoft")
+			DrawImage(nil, padding, top, width - padding * 2, 1)
+			if cursorX >= x and cursorX < x + padding + textWidth and cursorY >= areaY and cursorY < areaY + scroll.height and cursorY >= areaY + top and cursorY < areaY + top + optionHeight then
+				self.hoveredItem = { option = option, x = x + padding, y = areaY + top, width = textWidth, height = optionHeight }
+			end
+			local label = colorCodes.UNIQUE .. option.label
+			if self.row.item and self.row.item.title == self.row.kind and self.row.item.raw:find(option.label, 1, true) then
+				label = label .. Theme.mutedCode .. "  (the one you have)"
+			end
+			DrawString(padding, top + 10, "LEFT", 16, "VAR", label)
+			DrawString(padding, top + 29, "LEFT", 16, "VAR", "^7" .. cutText(option.text or "", 16, textWidth))
+			if option.gain then
+				local line = describeTotals(option.gain)
+				if option.reachable == false then
+					line = line .. Theme.mutedCode .. "   if a keystone were in reach. There's none around this socket."
+				end
+				DrawString(padding, top + 51, "LEFT", 16, "VAR", line)
+			end
+		end
+	end
+	SetViewport()
 end
 
 function UpgradesTabClass:DrawResults(viewPort)
@@ -439,10 +597,14 @@ function UpgradesTabClass:DrawResults(viewPort)
 	local unique = self.search:GetUnique(row)
 	local resultHeight = self:GetResultHeight()
 	scroll:SetContentDimension(#better * resultHeight, scroll.height)
-	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. row.label)
+	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. row.label .. (row.option and "^7  " .. row.option.label or ""))
 	local worn = self.search:IsTriedOn(row) and "Trying on: " or "You have: "
 	DrawString(x + padding, y + 34, "LEFT", 16, "VAR", "^7" .. worn .. (row.item and colorCodes[row.item.rarity] .. row.item.name or Theme.mutedCode .. "nothing"))
 	local message = self:GetMessage(row)
+	if row.options and self.search:IsRanking(row) and row ~= self.search.current then
+		self:DrawOptions(row.options, x, y, width)
+		return
+	end
 	if message then
 		DrawString(x + padding, y + titleHeight + 8, "LEFT", 16, "VAR", (row.state == "FAILED" and Theme.badCode or "^7") .. message)
 	end
@@ -468,7 +630,7 @@ function UpgradesTabClass:DrawResults(viewPort)
 			DrawString(padding, top + 10, "LEFT", 16, "VAR", colorCodes[result.item.rarity] .. cutText(result.item.name, 16, textWidth - priceWidth))
 		end
 		DrawString(padding + textWidth, top + 10, "RIGHT_X", 16, "VAR", colorCodes.CURRENCY .. price)
-		local line = describeGain(result.gain)
+		local line = describeTotals(result.gain)
 		if result.gain.short then
 			line = line .. "   " .. Theme.badCode .. "needs " .. table.concat(result.gain.short, ", ")
 		end
@@ -538,7 +700,14 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 		return
 	end
 	local hovered = self.hoveredItem
-	if hovered then
+	if hovered and hovered.option then
+		if hovered.option.nodes and next(hovered.option.nodes) then
+			SetDrawLayer(nil, 100)
+			self:AddOptionTooltip(hovered.option)
+			self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)
+			SetDrawLayer(nil, 0)
+		end
+	elseif hovered then
 		SetDrawLayer(nil, 100)
 		self.tooltip:Clear()
 		self.build.itemsTab:AddItemTooltip(self.tooltip, hovered.item, self.row.slot)

@@ -165,7 +165,7 @@ describe("Upgrades tab", function()
 		local row, socket
 
 		local function copy(name, lines, id, amount)
-			return { item_string = "Rarity: UNIQUE\n" .. name .. "\nDiamond\nLimited to: 1\nImplicits: 0\n" .. lines .. "\nCorrupted", amount = amount, currency = "exalted", priceType = "~b/o", trader = id, weight = "10", id = id }
+			return { item_string = "Rarity: UNIQUE\n" .. name .. "\nDiamond\nLimited to: 1\n" .. (name == "From Nothing" and "Radius: Small\n" or "") .. "Implicits: 0\n" .. lines .. "\nCorrupted", amount = amount, currency = "exalted", priceType = "~b/o", trader = id, weight = "10", id = id }
 		end
 
 		before_each(function()
@@ -184,8 +184,16 @@ describe("Upgrades tab", function()
 		it("knows the stats of each one", function()
 			for _, jewel in ipairs(uniqueJewels.list) do
 				local mods = uniqueJewels.GetModData(jewel.name)
-				assert.are.equal(jewel.own, mods == nil and true or nil)
-				assert.is_true(jewel.own or #mods >= 2)
+				if jewel.options then
+					assert.is_true(#uniqueJewels.GetOptions(jewel.name) >= 3)
+					for _, option in ipairs(uniqueJewels.GetOptions(jewel.name)) do
+						assert.is_truthy(option.entry)
+						assert.is_truthy(new("Item"):Item(option.raw).base)
+					end
+				else
+					assert.are.equal(jewel.own, mods == nil and true or nil)
+					assert.is_true(jewel.own or #mods >= 2)
+				end
 			end
 			local found = { }
 			for _, mod in ipairs(uniqueJewels.GetModData("Flesh Crucible")) do
@@ -198,13 +206,18 @@ describe("Upgrades tab", function()
 		it("searches for every one of them by name", function()
 			assert.are.equal("BASE", row.kind)
 			for _, jewel in ipairs(uniqueJewels.list) do
-				row.kind = jewel.name
+				row.kind, row.option, row.options = jewel.name, nil, nil
 				search:Search({ row })
 				run()
+				if jewel.options then
+					assert.is_true(#row.options >= 3)
+					search:PickOption(row, row.options[1])
+					run()
+				end
 				local query = sent[#sent].query
 				assert.are.equal(jewel.name, query.name)
 				assert.are.equal(jewel.base, query.type)
-				assert.is_nil(query.filters.type_filters)
+				assert.is_nil(query.filters and query.filters.type_filters)
 				assert.are.equal("DONE", row.state)
 			end
 		end)
@@ -250,6 +263,91 @@ describe("Upgrades tab", function()
 			assert.is_true(row.byPrice)
 			assert.are.equal(0, #row.results)
 			runCallback("OnFrame")
+		end)
+
+		it("ranks the versions of a jewel by the passives they open up, then finds copies of one", function()
+			local count = #sent
+			main.api.authToken = nil
+			search.league = nil
+			row.kind = "From Nothing"
+			search:Search({ row })
+			run()
+			-- That much works without the trade site
+			assert.are.equal(count, #sent)
+			local options = row.options
+			assert.is_true(#options > 30)
+			for index = 2, #options do
+				assert.is_true(options[index - 1].order >= options[index].order)
+			end
+			local best, passives = options[1], 0
+			assert.is_true(best.gain.score > 0)
+			local calcFunc, base = build.calcsTab:GetMiscCalculator()
+			local inRadius = build.spec.tree.keystoneMap[best.key].nodesInRadius[1]
+			for node in pairs(best.nodes) do
+				passives = passives + 1
+				assert.is_truthy(inRadius[node.id])
+				assert.is_nil(build.spec.allocNodes[node.id])
+			end
+			assert.is_true(passives >= 1 and passives <= 5)
+			assert.are.equal(best.gain.score, search:Measure(base, calcFunc({ repSlotName = row.slotName, repItem = best.item, addNodes = best.nodes })).score)
+			build.upgradesTab.row = row
+			runCallback("OnFrame")
+
+			main.api.authToken, search.league = "token", "Test League"
+			requests.FetchResults = function(_, _, _, callback)
+				callback({ copy("From Nothing", "Passives in radius of " .. best.key .. " can be Allocated without being connected to your tree", "x", 1) })
+			end
+			search.budget = 5
+			search:PickOption(row, best)
+			run()
+			local query = sent[#sent].query
+			assert.are.equal(best.entry.id, query.stats[1].filters[1].id)
+			assert.are.equal(5, query.filters.trade_filters.filters.price.max)
+			local found = search:GetBetter(row, "PRICE")
+			assert.are.equal(1, #found)
+			assert.is_true(math.abs(found[1].gain.score - best.gain.score) < 0.01)
+			search:PickOption(row, nil)
+			assert.are.equal(options, row.options)
+			assert.is_nil(row.results)
+
+			-- With a copy on, versions are still compared to what the character really has
+			search:PickOption(row, best)
+			run()
+			search:TryOn(row, row.results[1])
+			build.spec.allocNodes[socket.nodeId] = build.spec.nodes[socket.nodeId]
+			build.calcsTab:BuildOutput()
+			search:PickOption(row, nil)
+			search:Search({ row })
+			run()
+			assert.is_true(math.abs(row.options[1].gain.score - best.gain.score) < 0.01)
+		end)
+
+		it("only counts passives that connect to the other class for Split Personality", function()
+			row.kind = "Split Personality"
+			search:Search({ row })
+			run()
+			local own = 0
+			for _, option in ipairs(row.options) do
+				if option.nodes then
+					local start = build.spec.nodes[build.spec.tree.classStartNodeNameMap[option.key]]
+					local reached, count = { [start.id] = true }, 0
+					for _ = 1, 10 do
+						for node in pairs(option.nodes) do
+							for _, other in ipairs(node.linked) do
+								reached[node.id] = reached[node.id] or reached[other.id]
+							end
+						end
+					end
+					for node in pairs(option.nodes) do
+						count = count + 1
+						assert.is_true(reached[node.id])
+					end
+					assert.is_true(count <= 10)
+				else
+					own = own + 1
+				end
+			end
+			assert.is_true(own <= 1)
 		end)
 
 		it("knows that The Adorned helps corrupted magic jewels", function()
@@ -322,13 +420,28 @@ describe("Upgrades tab", function()
 		runCallback("OnFrame")
 	end)
 
+	it("ranks by DPS unless asked otherwise, and tells the totals", function()
+		local function measure(dps, pool)
+			return search:Measure({ FullDPS = 1000, TotalEHP = 1000 }, { FullDPS = dps, TotalEHP = pool })
+		end
+		assert.are.equal("DAMAGE", search.focus)
+		assert.are.equal(1000, measure(1100, 1000).oldDPS)
+		assert.are.equal(1100, measure(1100, 1000).newDPS)
+		assert.is_true(measure(1100, 900).score > measure(1050, 1300).score)
+		assert.is_true(measure(1000, 1100).score > 0)
+		-- However much hit pool it gives
+		assert.is_true(measure(990, 3000).score < 0)
+		search.focus = "BOTH"
+		assert.is_true(measure(990, 3000).score > 0)
+	end)
+
 	it("remembers the focus and budget with the build", function()
 		assert.is_nil(build:SaveDB("code"):match("<Upgrades"))
-		search.focus = "DAMAGE"
+		search.focus = "BOTH"
 		build.upgradesTab.controls.budget:SetText("15", true)
 		local xml = build:SaveDB("code")
 		loadBuildFromXML(xml, "Upgrades test")
-		assert.are.equal("DAMAGE", build.upgradesTab.search.focus)
+		assert.are.equal("BOTH", build.upgradesTab.search.focus)
 		assert.are.equal(15, build.upgradesTab.search.budget)
 	end)
 end)
