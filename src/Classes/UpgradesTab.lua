@@ -14,6 +14,8 @@ local guideGains = LoadModule("Modules/GuideGains")
 local jewelOptions = LoadModule("Modules/JewelOptions")
 local uniqueJewels = LoadModule("Modules/UniqueJewels")
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
+local itemArt = LoadModule("Modules/ItemArt")
+local upgradeStats = LoadModule("Modules/UpgradeStats")
 
 local margin, padding = 16, 12
 local bodyTop = 152
@@ -34,6 +36,8 @@ function UpgradesTabClass:UpgradesTab(build)
 	self.build = build
 	self.search = upgradeSearch.New(build)
 	self.tooltip = new("Tooltip"):Tooltip()
+	-- What's on the right: "OVERVIEW" of all items, one "SLOT", the "STATS" to look for there, or the "CHECK" of a pasted item
+	self.view = "OVERVIEW"
 	local search = self.search
 	local controls = self.controls
 
@@ -134,6 +138,16 @@ function UpgradesTabClass:UpgradesTab(build)
 		return "^7The full trade window: your own stat weights, required and unwanted stats, searches you paste from the trade site, and unique jewels such as Megalomaniac"
 	end
 
+	controls.check = new("ButtonControl"):ButtonControl({ "RIGHT", controls.advanced, "LEFT" }, { -6, 0, 120, 22 }, "Check an item", function()
+		self.check.preferred = (self.view == "SLOT" or self.view == "STATS") and self.row or nil
+		self.view = "CHECK"
+	end)
+	controls.check.textHeight = 14
+	controls.check.tooltipText = "^7Paste an item from the game to see your numbers with it"
+	controls.check.locked = function()
+		return self.view == "CHECK"
+	end
+
 	-- The picked slot
 	local resultsX = margin + listWidth + 14
 	controls.find = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { resultsX + padding, bodyTop + 58, 150, 24 }, function()
@@ -145,6 +159,10 @@ function UpgradesTabClass:UpgradesTab(build)
 		end
 		return not search:IsSignedIn() and "Search in browser" or search:GetUnique(self.row) and "Find best copies" or "Find upgrades"
 	end, function()
+		if self.view == "STATS" then
+			self.view = "SLOT"
+			controls.resultScroll:SetOffset(0)
+		end
 		if self.row.option then
 			search:PickOption(self.row, self.row.option)
 		else
@@ -225,6 +243,26 @@ function UpgradesTabClass:UpgradesTab(build)
 	end
 	controls.sort.tooltipText = "Best value weighs the gain against the price"
 
+	controls.stats = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - padding, bodyTop + 10, 130, 24 }, function()
+		return self.view == "STATS" and "Back to results" or "Choose stats"
+	end, function()
+		self.view = self.view == "STATS" and "SLOT" or "STATS"
+		controls.resultScroll:SetOffset(0)
+	end)
+	controls.stats.textHeight = 14
+	controls.stats.tooltipText = "^7See what every stat would do for you, tick the ones to look for, and set what an item must have"
+	controls.stats.shown = function()
+		return (self.view == "SLOT" or self.view == "STATS" and self.row.state ~= nil) and self.row ~= nil and upgradeStats.IsAvailable(search, self.row)
+	end
+	-- These are about one slot
+	for _, name in ipairs({ "find", "jewelKind", "takeMore", "putBack", "back", "sort" }) do
+		local control = controls[name]
+		local isShown = control.shown
+		control.shown = function()
+			return (self.view == "SLOT" or self.view == "STATS" and name ~= "sort") and isShown()
+		end
+	end
+
 	-- The buttons of each result
 	for index = 1, maxResults do
 		local function getResult()
@@ -232,7 +270,7 @@ function UpgradesTabClass:UpgradesTab(build)
 		end
 		local function isShown()
 			local y = self:GetResultY(index)
-			return getResult() ~= nil and y >= bodyTop + titleHeight - 14 and y + self:GetResultHeight() <= self.height - margin + 14
+			return self.view == "SLOT" and getResult() ~= nil and y >= bodyTop + titleHeight - 14 and y + self:GetResultHeight() <= self.height - margin + 14
 		end
 		local buy = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, 0, 96, 24 }, function()
 			local result = getResult()
@@ -297,12 +335,15 @@ function UpgradesTabClass:UpgradesTab(build)
 		prices.shown = function()
 			local option = getOption()
 			local y = self:GetResultY(index)
-			return not self.timeless:IsShown() and option and (option.entry ~= nil or option.isAny) and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
+			return self.view == "SLOT" and not self.timeless:IsShown() and option and (option.entry ~= nil or option.isAny) and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
 		end
 		controls["prices" .. index] = prices
 	end
 
 	self.timeless = new("TimelessView"):TimelessView(self)
+	self.overview = new("GearOverview"):GearOverview(self)
+	self.picker = new("StatPicker"):StatPicker(self)
+	self.check = new("ItemCheck"):ItemCheck(self)
 	controls.listScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPLEFT", self, "TOPLEFT" }, { margin + listWidth - 15, bodyTop + 1, 14, 0 }, rowHeight, "VERTICAL", true)
 	controls.resultScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - 1, bodyTop + titleHeight, 14, 0 }, resultHeight, "VERTICAL", true)
 	return self
@@ -372,10 +413,19 @@ function UpgradesTabClass:SetKind(kind)
 		row.kind = kind
 		row.options, row.option, row.optionsInfo = nil, nil, nil
 		row.leaderKey, row.wanted = nil, nil
+		row.stats, row.statsWork, row.statsKey, row.ticks, row.musts = nil, nil, nil, nil, nil
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
 		row.nextResult = nil
 		self.controls.resultScroll:SetOffset(0)
 	end
+end
+
+--- Shows the results of one slot, or what to look for if there are none
+function UpgradesTabClass:OpenRow(row)
+	self.row = row
+	self.view = not row.state and upgradeStats.IsAvailable(self.search, row) and not self.search:GetOtherSocket(row) and "STATS" or "SLOT"
+	self.controls.resultScroll:SetOffset(0)
+	self.controls.statScroll:SetOffset(0)
 end
 
 --- Opens this page on a jewel socket to look for timeless jewels
@@ -396,7 +446,7 @@ function UpgradesTabClass:ShowTimeless()
 	if not picked then
 		return false
 	end
-	self.row = picked
+	self:OpenRow(picked)
 	self:SetKind(name)
 	self.build.viewMode = "UPGRADES"
 	return true
@@ -436,12 +486,15 @@ function UpgradesTabClass:GetResultY(index)
 	return bodyTop + titleHeight + (index - 1) * self:GetResultHeight() - self.controls.resultScroll.offset
 end
 
-local function cutText(text, size, width)
+---@param size number Height of the text
+function UpgradesTabClass.CutText(text, size, width)
 	if DrawStringWidth(size, "VAR", text) <= width then
 		return text
 	end
 	return text:sub(1, DrawStringCursorIndex(size, "VAR", text, width - 14, 0) - 1) .. "..."
 end
+
+local cutText = UpgradesTabClass.CutText
 
 local function describeGain(gain)
 	local text = guideGains.Describe(gain)
@@ -547,23 +600,39 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 	Theme:Box(x, y, listWidth, height, "panel", "line")
 	local scroll = self.controls.listScroll
 	scroll.height = height - 2
-	scroll:SetContentDimension(#rows * rowHeight, height - 2)
+	scroll:SetContentDimension((#rows + 1) * rowHeight, height - 2)
 	local width = listWidth - (scroll:IsShown() and scroll.enabled and 16 or 2)
 	local cursorX, cursorY = GetCursorPos()
 	local inside = cursorX >= x and cursorX < x + width and cursorY >= y and cursorY < y + height
-	self.hoveredRow = nil
+	self.hoveredRow, self.hoveredOverview = nil, false
 	SetViewport(x + 1, y + 1, width, height - 2)
+	local isSlot = self.view == "SLOT" or self.view == "STATS"
+	-- All of them come first
+	local topY = -scroll.offset
+	self.hoveredOverview = inside and cursorY >= y + 1 and cursorY < y + 1 + topY + rowHeight
+	if self.view == "OVERVIEW" or self.hoveredOverview then
+		Theme:Set(self.view == "OVERVIEW" and "lineSoft" or "bar")
+		DrawImage(nil, 0, topY, width, rowHeight - 1)
+	end
+	if self.view == "OVERVIEW" then
+		Theme:Set("gilt")
+		DrawImage(nil, 0, topY, 3, rowHeight - 1)
+	end
+	DrawString(padding, topY + 13, "LEFT", 16, "VAR", "^7What each item gives you")
+	Theme:Set("line")
+	DrawImage(nil, 0, topY + rowHeight - 1, width, 1)
 	for index, row in ipairs(rows) do
-		local rowY = (index - 1) * rowHeight - scroll.offset
+		local rowY = index * rowHeight - scroll.offset
 		local hovered = inside and cursorY >= y + 1 + rowY and cursorY < y + 1 + rowY + rowHeight
 		if hovered then
 			self.hoveredRow = row
 		end
-		if row == self.row or hovered then
-			Theme:Set(row == self.row and "lineSoft" or "bar")
+		local picked = isSlot and row == self.row
+		if picked or hovered then
+			Theme:Set(picked and "lineSoft" or "bar")
 			DrawImage(nil, 0, rowY, width, rowHeight - 1)
 		end
-		if row == self.row then
+		if picked then
 			Theme:Set("gilt")
 			DrawImage(nil, 0, rowY, 3, rowHeight - 1)
 		end
@@ -584,11 +653,15 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 		elseif not row.item then
 			tag = Theme.badCode .. "Empty"
 		end
-		DrawString(padding, rowY + 5, "LEFT", 14, "VAR", Theme.mutedCode .. row.label)
+		if row.item then
+			itemArt.DrawItem(row.item, padding - 4, rowY + 3, 36, rowHeight - 7)
+		end
+		local textX = padding + 40
+		DrawString(textX, rowY + 5, "LEFT", 14, "VAR", Theme.mutedCode .. row.label)
 		if tag then
 			DrawString(width - 8, rowY + 5, "RIGHT_X", 14, "VAR", tag)
 		end
-		DrawString(padding, rowY + 21, "LEFT", 16, "VAR", row.item and colorCodes[row.item.rarity] .. cutText(row.item.name, 16, width - padding - 8) or Theme.mutedCode .. "Nothing")
+		DrawString(textX, rowY + 21, "LEFT", 16, "VAR", row.item and colorCodes[row.item.rarity] .. cutText(row.item.name, 16, width - textX - 8) or Theme.mutedCode .. "Nothing")
 	end
 	SetViewport()
 end
@@ -710,7 +783,7 @@ function UpgradesTabClass:DrawOptions(options, x, y, width)
 	SetViewport()
 end
 
-function UpgradesTabClass:DrawResults(viewPort)
+function UpgradesTabClass:DrawResults(rows)
 	local x = self.x + margin + listWidth + 14
 	local y, width, height = self.y + bodyTop, self.x + self.width - margin - x, self.height - bodyTop - margin
 	Theme:Box(x, y, width, height, "panel", "line")
@@ -718,6 +791,15 @@ function UpgradesTabClass:DrawResults(viewPort)
 	local row = self.row
 	local scroll = self.controls.resultScroll
 	scroll.height = height - titleHeight - 1
+	self.timeless.hovered, self.picker.hovered = nil, nil
+	if self.view == "OVERVIEW" then
+		self.overview:Draw(rows, x, y, width, height)
+		return
+	elseif self.view == "CHECK" then
+		scroll:SetContentDimension(0, 1)
+		self.check:Draw(x, y, width, height)
+		return
+	end
 	if not row then
 		scroll:SetContentDimension(0, 1)
 		return
@@ -734,7 +816,11 @@ function UpgradesTabClass:DrawResults(viewPort)
 	if row.sameOptions and row.optionsRevision ~= self.build.outputRevision then
 		row.optionsRevision, row.sameOptions = self.build.outputRevision, nil
 	end
-	self.timeless.hovered = nil
+	if self.view == "STATS" then
+		scroll:SetContentDimension(0, 1)
+		self.picker:Draw(x, y, width, height)
+		return
+	end
 	if self.timeless:IsShown() then
 		scroll:SetContentDimension(0, 1)
 		self.timeless:Draw(x, y, width, height)
@@ -814,8 +900,11 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	for _, event in ipairs(inputEvents) do
 		if event.type == "KeyDown" and event.key == "LEFTBUTTON" and not controls.league.dropped and not controls.currency.dropped then
 			clicked = true
+		elseif event.type == "KeyDown" and event.key == "v" and IsKeyDown("CTRL") then
+			self.check.preferred = (self.view == "SLOT" or self.view == "STATS") and self.row or nil
+			self.check:Paste(Paste())
 		elseif event.type == "KeyUp" and isMouseInRegion(viewPort) then
-			local scroll = GetCursorPos() < self.x + margin + listWidth and controls.listScroll or controls.resultScroll
+			local scroll = GetCursorPos() < self.x + margin + listWidth and controls.listScroll or self.view == "STATS" and controls.statScroll or controls.resultScroll
 			if scroll == controls.resultScroll and self.timeless:IsShown() then
 				scroll = GetCursorPos() < self.timeless.x + self.timeless.detailX and controls.timelessScroll or controls.detailScroll
 			end
@@ -829,18 +918,34 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 
 	main:DrawBackground(viewPort)
 	DrawString(self.x + margin, self.y + 14, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Find upgrades")
-	DrawString(self.x + margin, self.y + 46, "LEFT", 16, "VAR", "^7Searches the official trade site for gear and jewels that raise your numbers the most.")
+	DrawString(self.x + margin, self.y + 46, "LEFT", 16, "VAR", "^7See which of your items gives you least, then search the official trade site for one that raises your numbers.")
 	DrawString(self.x + margin + 222, self.y + 117, "LEFT", 16, "VAR", self:GetStatus())
 	self:DrawList(rows, viewPort)
-	if clicked and self.hoveredRow and not main.popups[1] then
-		self.row = self.hoveredRow
-		controls.resultScroll:SetOffset(0)
+	if self.view == "STATS" and not (self.row and upgradeStats.IsAvailable(search, self.row)) then
+		self.view = "SLOT"
 	end
-	self:DrawResults(viewPort)
+	if clicked and not main.popups[1] then
+		if self.hoveredOverview then
+			self.view = "OVERVIEW"
+			controls.resultScroll:SetOffset(0)
+		elseif self.hoveredRow then
+			self:OpenRow(self.hoveredRow)
+		end
+	end
+	self:DrawResults(rows)
 	self:DrawControls(viewPort)
 
-	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped or controls.jewelKind.dropped
+	if clicked and self.view == "STATS" and not main.popups[1] and not controls.mustAdd.dropped and not controls.jewelKind.dropped then
+		self.picker:Click()
+	end
+	if main.popups[1] or controls.mustAdd.dropped or controls.league.dropped or controls.currency.dropped or controls.sort.dropped or controls.jewelKind.dropped
 		or controls.timelessName.dropped then
+		return
+	end
+	if self.view == "STATS" and self.picker.hovered and self.picker.hovered.needsTooltip then
+		SetDrawLayer(nil, 100)
+		self.picker:DrawTooltip(self.tooltip, viewPort)
+		SetDrawLayer(nil, 0)
 		return
 	end
 	if self.timeless.hovered or self.timeless.dragX then
@@ -859,7 +964,7 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	elseif hovered then
 		SetDrawLayer(nil, 100)
 		self.tooltip:Clear()
-		self.build.itemsTab:AddItemTooltip(self.tooltip, hovered.item, self.row.slot)
+		self.build.itemsTab:AddItemTooltip(self.tooltip, hovered.item, hovered.slot or self.row.slot)
 		self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)
 		SetDrawLayer(nil, 0)
 	elseif self.hoveredRow and self.hoveredRow.slot.nodeId then

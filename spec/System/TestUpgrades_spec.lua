@@ -134,6 +134,175 @@ describe("Upgrades tab", function()
 		assert.are.equal(ownCount, #build.itemsTab.itemOrderList)
 	end)
 
+	it("tells what each item gives, with empty slots and the weakest first", function()
+		equip("Rarity: RARE\nTest Ring\nGold Ring\nImplicits: 0\n+50 to maximum Life", "Ring 1")
+		local rows = search:GetRows()
+		assert.is_true(search:UpdateWorth(rows))
+		local bow, ring = getRow("Weapon 1"), getRow("Ring 1")
+		assert.is_true(bow.worth.dps > 50)
+		assert.are.equal(0, ring.worth.dps)
+		assert.is_true(ring.worth.pool > 1)
+		assert.is_nil(getRow("Helmet").worth)
+		local sorted = search:SortByWorth(rows)
+		assert.is_nil(sorted[1].worth)
+		assert.are.equal(bow, sorted[#sorted])
+		assert.are.equal(ring, sorted[#sorted - 1])
+		runCallback("OnFrame")
+		assert.are.equal("OVERVIEW", build.upgradesTab.view)
+		assert.are.equal(bow, build.upgradesTab.overview.rows[#sorted])
+	end)
+
+	describe("with stats that the user picks", function()
+		local upgradeStats = LoadModule("Modules/UpgradeStats")
+		local row
+		local function get(text)
+			for _, stat in ipairs(row.stats) do
+				if stat.text == text then
+					return stat
+				end
+			end
+		end
+		local function getFilter(group, id)
+			for _, filter in ipairs(group.filters) do
+				if filter.id == id then
+					return filter
+				end
+			end
+		end
+
+		before_each(function()
+			row = getRow("Weapon 1")
+			assert.is_true(upgradeStats.Update(search, row))
+		end)
+
+		it("lists every stat once with its gain, and ticks the best ones", function()
+			local damage, life = get("Adds # to # Physical Damage"), get("Gain # Life per enemy killed")
+			assert.is_true(damage.gain.dps > 10)
+			assert.is_true(upgradeStats.IsTicked(row, damage))
+			assert.are.equal(7.5, damage.worn)
+			assert.is_false(upgradeStats.IsTicked(row, life))
+			assert.is_true(upgradeStats.CountTicked(row) <= upgradeStats.maxTicked)
+			local speed = get("#% increased Attack Speed")
+			assert.is_true(#speed.ids >= 2)
+			assert.are.equal("(5-19)% increased Attack Speed", upgradeStats.GetText(speed))
+			assert.are.equal("Adds (2.5-52.5) Physical Damage on average", upgradeStats.GetText(damage))
+		end)
+
+		it("only searches for the ticked ones, and asks for what an item must have", function()
+			for _, stat in ipairs(row.stats) do
+				upgradeStats.SetTicked(row, stat, false)
+			end
+			local damage, life = get("Adds # to # Physical Damage"), get("Gain # Life per enemy killed")
+			upgradeStats.SetTicked(row, damage, true)
+			assert.is_true(upgradeStats.AddMust(row, life, 20))
+			assert.is_false(upgradeStats.AddMust(row, life, 30))
+			assert.are.equal("Total DPS", upgradeStats.GetProperties(row)[1].label)
+			upgradeStats.AddMust(row, upgradeStats.GetProperties(row)[1])
+			search:Search({ row })
+			run()
+			assert.are.equal("DONE", row.state)
+			local query = sent[1].query
+			assert.are.equal(1, #query.stats[1].filters)
+			assert.are.equal(damage.ids[1], query.stats[1].filters[1].id)
+			assert.is_true(query.stats[1].value.min > 0)
+			assert.same({ min = 20 }, getFilter(query.stats[2], life.ids[1]).value)
+			assert.are.equal(math.ceil(row.item.weaponData[1].TotalDPS), query.filters.equipment_filters.filters.dps.min)
+			-- The choice outlives a change of the build
+			equip("Rarity: RARE\nTest Ring\nGold Ring\nImplicits: 0\n+50 to maximum Life", "Ring 1")
+			assert.is_true(upgradeStats.Update(search, row))
+			assert.are.equal(1, upgradeStats.CountTicked(row))
+			assert.are.equal(2, #row.musts)
+		end)
+
+		it("sorts by price when only must-haves are left, and says when nothing is", function()
+			for _, stat in ipairs(row.stats) do
+				upgradeStats.SetTicked(row, stat, false)
+			end
+			search:Search({ row })
+			run()
+			assert.are.equal("FAILED", row.state)
+			assert.are.equal(0, #sent)
+			requests.SearchWithQuery = function(_, _, _, query, callback)
+				table.insert(sent, { query = dkjson.decode(query).query, sort = dkjson.decode(query).sort })
+				callback(copyTable(offers))
+			end
+			upgradeStats.MatchWorn(row)
+			assert.are.equal(7.5, row.musts[1].min)
+			search:Search({ row })
+			run()
+			requests.SearchWithQuery = nil
+			assert.are.equal("DONE", row.state)
+			assert.same({ price = "asc" }, sent[1].sort)
+			assert.are.equal("and", sent[1].query.stats[1].type)
+			assert.are.equal(1, #sent[1].query.stats[1].filters)
+		end)
+
+		it("shows and changes them on the page", function()
+			local tab = build.upgradesTab
+			tab:OpenRow(row)
+			assert.are.equal("STATS", tab.view)
+			runCallback("OnFrame")
+			assert.is_true(tab.controls.statFilter:IsShown())
+			local damage = get("Adds # to # Physical Damage")
+			tab.picker.hovered = { stat = damage }
+			tab.picker:Click()
+			assert.is_false(upgradeStats.IsTicked(row, damage))
+			tab.picker.hovered = { stat = damage, isMust = true }
+			tab.picker:Click()
+			assert.are.equal(1, #row.musts)
+			runCallback("OnFrame")
+			assert.are.equal("7.5", tab.controls.mustMin1.buf)
+			tab.controls.mustMin1:SetText("12", true)
+			assert.are.equal(12, row.musts[1].min)
+			tab.controls.mustRemove1.onClick()
+			assert.are.equal(0, #row.musts)
+			assert.are.equal(#row.stats, #tab.picker:GetList())
+			tab.controls.statView2.onClick()
+			assert.are.equal(upgradeStats.CountTicked(row), #tab.picker:GetList())
+			tab.controls.statView1.onClick()
+			tab.controls.statFilter:SetText("attack speed")
+			assert.is_true(#tab.picker:GetList() < 5)
+			tab.controls.statBest.onClick()
+			assert.is_true(upgradeStats.IsTicked(row, damage))
+			tab.controls.find.onClick()
+			assert.are.equal("SLOT", tab.view)
+			run()
+			runCallback("OnFrame")
+			assert.are.equal("a", row.better[1].id)
+			tab.controls.stats.onClick()
+			assert.are.equal("STATS", tab.view)
+		end)
+	end)
+
+	it("checks a pasted item in the slot where it does most", function()
+		local tab = build.upgradesTab
+		equip("Rarity: RARE\nTest Ring\nGold Ring\nImplicits: 0\n+50 to maximum Life", "Ring 1")
+		tab.check:Paste("Item Class: Rings\r\nRarity: Rare\r\nBetter Ring\r\nGold Ring\r\n--------\r\nItem Level: 80\r\n--------\r\n+90 to maximum Life\r\n")
+		runCallback("OnFrame")
+		assert.are.equal("CHECK", tab.view)
+		local checked = tab.check.checked
+		-- The other ring slot is empty
+		assert.are.equal("Ring 2", checked.row.slotName)
+		assert.is_true(checked.gain.pool > 0)
+		tab.controls.checkTry.onClick()
+		runCallback("OnFrame")
+		assert.is_true(search:IsTriedOn(checked.row, checked))
+		assert.is_true(math.abs(build.calcsTab.mainOutput.TotalEHP / checked.base.TotalEHP - checked.output.TotalEHP / checked.base.TotalEHP) < 0.0001)
+		tab.controls.checkTry.onClick()
+		runCallback("OnFrame")
+		assert.are.equal(0, checked.row.slot.selItemId)
+		-- In the slot that was open
+		tab.check.preferred = getRow("Ring 1")
+		tab.check:Paste(checked.item_string)
+		assert.are.equal("Ring 1", tab.check.checked.row.slotName)
+		tab.check:Paste("hello")
+		assert.is_nil(tab.check.checked)
+		assert.is_truthy(tab.check.errMsg)
+		tab.check:Paste("Rarity: RARE\nSome Thing\nNo Such Base")
+		assert.is_truthy(tab.check.errMsg)
+		runCallback("OnFrame")
+	end)
+
 	it("opens one item on the trade site, or copies the message to its seller", function()
 		local row = getRow("Weapon 1")
 		search:Search({ row })
@@ -244,7 +413,7 @@ describe("Upgrades tab", function()
 			assert.are.equal("less bad", better[1].id)
 			assert.is_true(better[1].gain.dps < 0)
 			assert.is_nil(row.best)
-			build.upgradesTab.row = row
+			build.upgradesTab:OpenRow(row)
 			runCallback("OnFrame")
 			assert.are.equal("Zealot's Oath", StripEscapes(better[1].lines[1]))
 		end)
@@ -291,7 +460,7 @@ describe("Upgrades tab", function()
 			end
 			assert.is_true(passives >= 1 and passives <= 5)
 			assert.are.equal(best.gain.score, search:Measure(base, calcFunc({ repSlotName = row.slotName, repItem = best.item, addNodes = best.nodes })).score)
-			build.upgradesTab.row = row
+			build.upgradesTab:OpenRow(row)
 			runCallback("OnFrame")
 
 			main.api.authToken, search.league = "token", "Test League"
@@ -375,7 +544,7 @@ describe("Upgrades tab", function()
 					local calcFunc, base = search:GetCalculator(row)
 					assert.is_true(math.abs(search:GetGain(row, item, calcFunc, base).score - options[2].gain.score) < 0.01)
 				end
-				build.upgradesTab.row = row
+				build.upgradesTab:OpenRow(row)
 				runCallback("OnFrame")
 				build.upgradesTab:AddOptionTooltip(options[2])
 			end)
@@ -443,7 +612,7 @@ describe("Upgrades tab", function()
 					assert.is_nil(build.spec.allocNodes[node.id])
 				end
 				assert.is_true(points > 0 and points <= 5)
-				build.upgradesTab.row = row
+				build.upgradesTab:OpenRow(row)
 				runCallback("OnFrame")
 				build.upgradesTab:AddOptionTooltip(best)
 				-- Really taking them and wearing it gives the same
@@ -496,7 +665,7 @@ describe("Upgrades tab", function()
 
 			it("shows the numbers as a chart, a list and stats, and looks for several at once", function()
 				local tab = build.upgradesTab
-				tab.row = row
+				tab:OpenRow(row)
 				build.viewMode = "UPGRADES"
 				rank("Heroic Tragedy")
 				local view = tab.timeless

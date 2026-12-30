@@ -17,6 +17,7 @@ local tradeHelpers = require("Classes.TradeHelpers")
 
 local uniqueJewels = LoadModule("Modules/UniqueJewels")
 local jewelOptions = LoadModule("Modules/JewelOptions")
+local upgradeStats = LoadModule("Modules/UpgradeStats")
 
 local realm = "poe2"
 -- Items looked at for each search
@@ -200,6 +201,12 @@ end
 function UpgradeSearch:OnFrame()
 	if self.ranking then
 		self:ContinueRanking()
+	elseif self.statsRow then
+		if upgradeStats.Update(self, self.statsRow, 25) then
+			local row = self.statsRow
+			self.statsRow = nil
+			self:Generate(row, upgradeStats.GetQueryOptions(row))
+		end
 	elseif self.generator then
 		self.generator:OnFrame()
 	end
@@ -274,6 +281,7 @@ function UpgradeSearch:Stop()
 	end
 	self.queue = { }
 	self.ranking = nil
+	self.statsRow = nil
 	if self.current then
 		self.current.state = self.current.results and "DONE" or nil
 		self.current = nil
@@ -305,6 +313,13 @@ function UpgradeSearch:GetStatWeights()
 	}
 end
 
+function UpgradeSearch:GetGenerator()
+	if not self.generator then
+		self.generator = new("TradeQueryGenerator"):TradeQueryGenerator(self:GetTrade())
+	end
+	return self.generator
+end
+
 function UpgradeSearch:Begin(row)
 	self.current = row
 	self.runId = (self.runId or 0) + 1
@@ -312,10 +327,6 @@ function UpgradeSearch:Begin(row)
 	row.state = "WEIGHTS"
 	row.results = nil
 	row.key = nil
-	if not self.generator then
-		self.generator = new("TradeQueryGenerator"):TradeQueryGenerator(self:GetTrade())
-	end
-	local generator = self.generator
 	local unique = self:GetUnique(row)
 	local other = self:GetOtherSocket(row)
 	row.byPrice = false
@@ -338,6 +349,19 @@ function UpgradeSearch:Begin(row)
 		self:Send(row, self:GetOptionQuery(unique, row.option, row.options), runId)
 		return
 	end
+	if not unique and upgradeStats.IsAvailable(self, row) then
+		self.statsRow = row
+		return
+	end
+	self:Generate(row, { })
+end
+
+--- Makes the search and sends it
+---@param choice table What the user picked, from UpgradeStats
+function UpgradeSearch:Generate(row, choice)
+	local generator = self:GetGenerator()
+	local unique = self:GetUnique(row)
+	local runId = self.runId
 	generator.lastMaxPrice = self.budget
 	generator.lastMaxPriceTypeIndex = nil
 	-- No use for items that can't be worn yet
@@ -352,10 +376,16 @@ function UpgradeSearch:Begin(row)
 			-- No copy is better than another, as far as the numbers show
 			self:SendByPrice(row, query, runId)
 			return
-		elseif errMsg then
-			self:Finish(row, "No stat on this slot would raise your numbers. Try another focus above.")
+		elseif errMsg and not (row.musts and row.musts[1]) then
+			self:Finish(row, choice.modWeights and row.ticks and "Tick at least one stat to search for." or "No stat on this slot would raise your numbers. Try another focus above.")
 			return
 		end
+		if errMsg then
+			-- Nothing to sort by except the price
+			t_remove(query.stats, 1)
+			row.byPrice = true
+		end
+		upgradeStats.AddProperties(row, query)
 		-- The generator knows its currencies by place in a list
 		if self.budget then
 			query.filters.trade_filters.filters.price.option = self.currency
@@ -371,7 +401,9 @@ function UpgradeSearch:Begin(row)
 		jewelType = row.isJewel and not unique and (row.kind == "RADIUS" and "Radius" or "Base") or nil,
 		special = unique and { itemName = unique.name, itemType = unique.base, modData = uniqueJewels.GetModData(unique.name) },
 		-- The best copies on sale, also if they aren't better than what the character wears
-		minWeight = unique and (not unique.downsides and 0.1),
+		minWeight = choice.minWeight or unique and (not unique.downsides and 0.1),
+		modWeights = choice.modWeights,
+		requiredMods = choice.requiredMods,
 	})
 	if not generator.calcContext.co then
 		self:Finish(row, "The trade site can't search for this kind of item by stats.")
@@ -602,16 +634,108 @@ function UpgradeSearch:GetCalculator(row)
 	return calcFunc, base
 end
 
+--- The item that the character really has in a slot, also while trying one on
+function UpgradeSearch:GetWornItem(row)
+	return self.build.itemsTab.items[self:IsTriedOn(row) and row.previousItemId or row.slot.selItemId]
+end
+
+--- What a gain is worth with the focus
+function UpgradeSearch:Score(gain)
+	local focus = self:GetFocus()
+	local score = (gain.dps * focus.dps + gain.pool * focus.pool) / math.max(focus.dps, focus.pool)
+	if focus.keepDPS and gain.dps <= -0.05 then
+		score = math.min(score, gain.dps)
+	end
+	return score
+end
+
 --- How much damage and hit pool change, weighed by the focus
 function UpgradeSearch:Measure(base, output)
-	local focus = self:GetFocus()
 	local gain = { dps = getPercent(base, output, { stat = "FullDPS" }), pool = getPercent(base, output, { stat = "TotalEHP" }) }
-	gain.score = (gain.dps * focus.dps + gain.pool * focus.pool) / math.max(focus.dps, focus.pool)
-	if focus.keepDPS and gain.dps <= -0.05 then
-		gain.score = math.min(gain.score, gain.dps)
-	end
+	gain.score = self:Score(gain)
 	gain.oldDPS, gain.newDPS = getDPS(base), getDPS(output)
 	return gain
+end
+
+--- What each worn item gives: how much the character would lose without it. Worked out again when the build changes.
+---@param rows table[] From GetRows
+---@param milliseconds number? How long to spend on it now
+---@return boolean isDone
+function UpgradeSearch:UpdateWorth(rows, milliseconds)
+	local revision = self.build.outputRevision
+	local start = GetTime()
+	local calcFunc, base
+	for _, row in ipairs(rows) do
+		if row.worthRevision ~= revision then
+			if milliseconds and GetTime() - start >= milliseconds then
+				return false
+			end
+			row.worthRevision, row.worth = revision, nil
+			if row.item then
+				if not calcFunc then
+					calcFunc, base = self.build.calcsTab:GetMiscCalculator()
+				end
+				local without = self:Measure(base, calcFunc(self:GetOverride(row, nil)))
+				row.worth = { dps = -without.dps, pool = -without.pool }
+			end
+		end
+	end
+	return true
+end
+
+--- The rows with the ones that give least first, and empty slots before those
+function UpgradeSearch:SortByWorth(rows)
+	local list, place = { }, { }
+	for index, row in ipairs(rows) do
+		t_insert(list, row)
+		place[row] = index
+		if row.worth then
+			row.worth.score = self:Score(row.worth)
+		end
+	end
+	t_sort(list, function(a, b)
+		local worthA, worthB = a.worth and a.worth.score or -m_huge, b.worth and b.worth.score or -m_huge
+		if worthA ~= worthB then
+			return worthA < worthB
+		end
+		return place[a] < place[b]
+	end)
+	return list
+end
+
+--- Reads an item that was copied in the game, and finds the slot where it does most
+---@param text string
+---@param preferred table? The row to try it in, if it fits there
+---@return table? checked
+---@return string? errMsg
+function UpgradeSearch:CheckItem(text, preferred)
+	text = (text or ""):gsub("\r", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if not text:find("Rarity:") and not text:find("\n") then
+		return nil, "There's no item to paste. Hold the mouse over one in the game and press Ctrl+C first."
+	end
+	local ok, item = pcall(function()
+		return new("Item"):Item(text)
+	end)
+	if not ok or not item.base then
+		return nil, "That isn't an item this program knows. Copy it in the game with Ctrl+C, then paste it here."
+	end
+	item:NormaliseQuality()
+	item:BuildModList()
+	local checked
+	for _, row in ipairs(self:GetRows()) do
+		if self.build.itemsTab:IsItemValidForSlot(item, row.slotName) and (not checked or row == preferred or checked.row ~= preferred) then
+			local calcFunc, base = self:GetCalculator(row)
+			local output = calcFunc(self:GetOverride(row, item))
+			local gain = self:GetGain({ slotName = row.slotName, slot = row.slot }, item, calcFunc, base)
+			if not checked or row == preferred or gain.score > checked.gain.score then
+				checked = { row = row, item = item, item_string = item:BuildRaw(), gain = gain, base = base, output = output, worn = self:GetWornItem(row) }
+			end
+		end
+	end
+	if not checked then
+		return nil, "None of your slots can take " .. item.name .. "."
+	end
+	return checked
 end
 
 --- What wearing an item in a row's slot would do. With a version of a jewel picked, that includes the passives for it.
@@ -711,7 +835,7 @@ function UpgradeSearch:TryOn(row, result)
 	itemsTab:AddItem(item, true)
 	row.triedOn = { result = result, itemId = item.id }
 	self:Equip(row, item.id)
-	row.sameGains, row.sameOptions = true, true
+	row.sameGains, row.sameOptions, row.sameStats = true, true, true
 end
 
 function UpgradeSearch:Equip(row, itemId)
@@ -736,7 +860,7 @@ function UpgradeSearch:PutBack(row)
 		itemsTab:DeleteItem(tried)
 	end
 	row.triedOn = nil
-	row.sameGains, row.sameOptions = true, true
+	row.sameGains, row.sameOptions, row.sameStats = true, true, true
 end
 
 --- Opens the trade site on this one item, or copies the message to its seller

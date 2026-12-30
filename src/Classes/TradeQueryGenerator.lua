@@ -695,6 +695,41 @@ site stats.]]
 	utils.saveTableToFile(queryModFilePath, self.modData, qmDescription)
 end
 
+--- A stat of the trade site as it would be written on an item
+function TradeQueryGeneratorClass.GetTestLine(entry, modValue)
+	-- Apply override text for special cases
+	local modLine
+	if (modValue == 1 or modValue == -1) and entry.specialCaseData.overrideModLineSingular ~= nil then
+		modLine = entry.specialCaseData.overrideModLineSingular
+	elseif (modValue ~= 1 and modValue ~= -1) and entry.specialCaseData.overrideModLinePlural ~= nil then
+		modLine = entry.specialCaseData.overrideModLinePlural
+	elseif entry.specialCaseData.overrideModLine ~= nil then
+		modLine = entry.specialCaseData.overrideModLine
+	else
+		modLine = entry.tradeMod.text
+	end
+
+	if entry.invertOnNegative and modValue < 0 then
+		modLine = swapInverse(modLine)
+		modValue = -1 * modValue
+	end
+
+	-- trade mod dictates a plus is used in front of positive values.
+	if modLine:find("+#") and modValue >= 0 then
+		modLine = modLine:gsub("#", modValue)
+	else
+		if entry.usePositiveSign and modValue >= 0 then
+			modLine = modLine:gsub("#", "+"..tostring(modValue))
+		else
+			modLine = modLine:gsub("+?#", modValue)
+		end
+	end
+
+	-- remove (Local) suffix so pob parses the mod correctly
+	modLine = modLine:gsub("%(Local%)", "")
+	return modLine
+end
+
 function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 	local start = GetTime()
 	for _, entry in pairs(modsToTest) do
@@ -705,37 +740,7 @@ function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 
 			-- Test with a value halfway (or configured default Item Affix Quality) between the min and max available for this mod in this slot. Note that this can generate slightly different values for the same mod as implicit vs explicit.
 			local tradeModValue = math.ceil((entry[self.calcContext.itemCategory].max - entry[self.calcContext.itemCategory].min) * ( main.defaultItemAffixQuality or 0.5 ) + entry[self.calcContext.itemCategory].min)
-			local modValue = tradeModValue
-			-- Apply override text for special cases
-			local modLine
-			if (modValue == 1 or modValue == -1) and entry.specialCaseData.overrideModLineSingular ~= nil then
-				modLine = entry.specialCaseData.overrideModLineSingular
-			elseif (modValue ~= 1 and modValue ~= -1) and entry.specialCaseData.overrideModLinePlural ~= nil then
-				modLine = entry.specialCaseData.overrideModLinePlural
-			elseif entry.specialCaseData.overrideModLine ~= nil then
-				modLine = entry.specialCaseData.overrideModLine
-			else
-				modLine = entry.tradeMod.text
-			end
-
-			if entry.invertOnNegative and modValue < 0 then
-				modLine = swapInverse(modLine)
-				modValue = -1 * modValue
-			end
-
-			-- trade mod dictates a plus is used in front of positive values.
-			if modLine:find("+#") and modValue >= 0 then
-				modLine = modLine:gsub("#", modValue)
-			else
-				if entry.usePositiveSign and modValue >= 0 then
-					modLine = modLine:gsub("#", "+"..tostring(modValue))
-				else
-					modLine = modLine:gsub("+?#", modValue)
-				end
-			end
-
-			-- remove (Local) suffix so pob parses the mod correctly
-			modLine = modLine:gsub("%(Local%)", "")
+			local modLine = self.GetTestLine(entry, tradeModValue)
 
 			self.calcContext.testItem.explicitModLines[1] = { line = modLine, custom = true }
 			self.calcContext.testItem:BuildAndParseRaw()
@@ -971,6 +976,11 @@ Implicits: 0]]
 end
 
 function TradeQueryGeneratorClass:ExecuteQuery()
+	if self.calcContext.options.modWeights then
+		-- The caller already knows what to look for
+		self.modWeights = self.calcContext.options.modWeights
+		return
+	end
 	if self.calcContext.special.calcNodesInsteadOfMods then
 		self:GeneratePassiveNodeWeights(self.modData.AllocatesXEnchant)
 		return

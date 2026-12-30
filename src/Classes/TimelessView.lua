@@ -190,7 +190,7 @@ end
 function TimelessViewClass:IsShown()
 	local row = self.tab.row
 	local unique = row and self.tab.search:GetUnique(row)
-	if not unique or unique.options ~= "number" or not self.tab.search:IsRanking(row) or self.tab.search:GetOtherSocket(row) then
+	if self.tab.view ~= "SLOT" or not unique or unique.options ~= "number" or not self.tab.search:IsRanking(row) or self.tab.search:GetOtherSocket(row) then
 		return false
 	end
 	if row == self.tab.search.current then
