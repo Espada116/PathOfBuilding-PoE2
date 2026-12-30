@@ -415,6 +415,9 @@ local function getNumberFilters(unique, option, options)
 			t_insert(entries, version.entry)
 		end
 	end
+	if option.isPicked then
+		options = { option }
+	end
 	for index = isValueInArray(options, option), #options do
 		for _, seed in ipairs(options[index].seeds) do
 			if #filters + #entries > maxNumberFilters then
@@ -449,6 +452,41 @@ function UpgradeSearch:GetOptionQuery(unique, option, options)
 		filters = next(filters) and filters or nil,
 		stats = { stats },
 	}
+end
+
+--- Puts several numbers together, to look for all of them at once
+---@param picked table[] Versions with seeds
+---@return table option
+---@return integer count How many numbers fit into one search
+function UpgradeSearch.JoinOptions(unique, picked)
+	local joined = { isPicked = true, seeds = { }, label = #picked .. " numbers picked", notables = { }, entries = { } }
+	-- One of each before the second of any, because there may not be room for all
+	local place, isMore = 1, true
+	while isMore do
+		isMore = false
+		for _, option in ipairs(picked) do
+			if option.seeds[place] then
+				isMore = true
+				t_insert(joined.seeds, option.seeds[place])
+			end
+		end
+		place = place + 1
+	end
+	local isAdded = { }
+	for _, option in ipairs(picked) do
+		if not option.entries then
+			joined.entries = nil
+			break
+		end
+		for _, entry in ipairs(option.entries) do
+			if not isAdded[entry] then
+				isAdded[entry] = true
+				t_insert(joined.entries, entry)
+			end
+		end
+	end
+	local _, seeds = getNumberFilters(unique, joined, nil)
+	return joined, #seeds
 end
 
 --- Goes on to the copies of one version that are for sale, or with nil back to the list of versions
@@ -673,7 +711,7 @@ function UpgradeSearch:TryOn(row, result)
 	itemsTab:AddItem(item, true)
 	row.triedOn = { result = result, itemId = item.id }
 	self:Equip(row, item.id)
-	row.sameGains = true
+	row.sameGains, row.sameOptions = true, true
 end
 
 function UpgradeSearch:Equip(row, itemId)
@@ -698,7 +736,7 @@ function UpgradeSearch:PutBack(row)
 		itemsTab:DeleteItem(tried)
 	end
 	row.triedOn = nil
-	row.sameGains = true
+	row.sameGains, row.sameOptions = true, true
 end
 
 --- Opens the trade site on this one item, or copies the message to its seller

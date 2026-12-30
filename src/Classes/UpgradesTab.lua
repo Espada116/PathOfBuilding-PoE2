@@ -169,6 +169,9 @@ function UpgradesTabClass:UpgradesTab(build)
 	controls.jewelKind = new("DropDownControl"):DropDownControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 210, 22 }, self.kindList, function(_, kind)
 		self:SetKind(kind.id)
 	end)
+	controls.jewelKind.width = function()
+		return self.width < 1100 and 160 or 210
+	end
 	controls.jewelKind.shown = function()
 		return self.row ~= nil and self.row.isJewel
 	end
@@ -197,7 +200,7 @@ function UpgradesTabClass:UpgradesTab(build)
 		search:PutBack(self.row)
 	end)
 	controls.putBack.x = function()
-		return self.row.isJewel and 14 + 210 + 14 or 14
+		return self.row.isJewel and 28 + controls.jewelKind.width() or 14
 	end
 	controls.putBack.textHeight = 14
 	controls.putBack.shown = function()
@@ -294,11 +297,12 @@ function UpgradesTabClass:UpgradesTab(build)
 		prices.shown = function()
 			local option = getOption()
 			local y = self:GetResultY(index)
-			return option and (option.entry ~= nil or option.isAny) and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
+			return not self.timeless:IsShown() and option and (option.entry ~= nil or option.isAny) and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
 		end
 		controls["prices" .. index] = prices
 	end
 
+	self.timeless = new("TimelessView"):TimelessView(self)
 	controls.listScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPLEFT", self, "TOPLEFT" }, { margin + listWidth - 15, bodyTop + 1, 14, 0 }, rowHeight, "VERTICAL", true)
 	controls.resultScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - 1, bodyTop + titleHeight, 14, 0 }, resultHeight, "VERTICAL", true)
 	return self
@@ -353,7 +357,7 @@ function UpgradesTabClass:ForgetResults(keepOptions)
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
 		row.nextResult = nil
 		if not keepOptions then
-			row.options, row.option = nil, nil
+			row.options, row.option, row.optionsInfo = nil, nil, nil
 		end
 	end
 end
@@ -366,7 +370,8 @@ function UpgradesTabClass:SetKind(kind)
 			self.search:Stop()
 		end
 		row.kind = kind
-		row.options, row.option = nil, nil
+		row.options, row.option, row.optionsInfo = nil, nil, nil
+		row.leaderKey, row.wanted = nil, nil
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
 		row.nextResult = nil
 		self.controls.resultScroll:SetOffset(0)
@@ -506,7 +511,7 @@ end
 
 --- Whether the note is part of the list, where there's room for it at the top
 function UpgradesTabClass:HasNoteInList(row)
-	return self.search:GetUnique(row).options == "number" and row.options ~= nil and row.optionsRevision == self.build.outputRevision
+	return self.search:GetUnique(row).options == "number" and row.options ~= nil and not self.timeless:IsShown() and row.optionsRevision == self.build.outputRevision
 end
 
 --- What the search is doing
@@ -520,7 +525,7 @@ function UpgradesTabClass:GetStatus()
 		return Theme.badCode .. "Couldn't get the list of leagues from the trade site."
 	elseif not self:IsBusy() and self:HasNoDamage() then
 		return Theme.badCode .. "Your main skill does no damage by itself, so only hit pool counts. Pick another main skill at the top left."
-	elseif not self:IsBusy() and self.row and search:GetUnique(self.row) and search:GetUnique(self.row).options and (self.row.options or self.row.option) and (self.row.option or not self:HasNoteInList(self.row)) then
+	elseif not self:IsBusy() and self.row and search:GetUnique(self.row) and search:GetUnique(self.row).options and (self.row.options or self.row.option) and (self.row.option or not self.timeless:IsShown() and not self:HasNoteInList(self.row)) then
 		return "^7" .. self:GetOptionsNote(self.row)
 	elseif not self:IsBusy() and self.row and self.row.byPrice and self.row.results then
 		return "^7Found none with modifiers that raise your DPS or hit pool, so these are the cheapest ones."
@@ -725,6 +730,16 @@ function UpgradesTabClass:DrawResults(viewPort)
 	local worn = self.search:IsTriedOn(row) and "Trying on: " or "You have: "
 	DrawString(x + padding, y + 34, "LEFT", 16, "VAR", "^7" .. worn .. (row.item and colorCodes[row.item.rarity] .. row.item.name or Theme.mutedCode .. "nothing"))
 	local message = self:GetMessage(row)
+	-- Trying a number on doesn't change what the numbers do
+	if row.sameOptions and row.optionsRevision ~= self.build.outputRevision then
+		row.optionsRevision, row.sameOptions = self.build.outputRevision, nil
+	end
+	self.timeless.hovered = nil
+	if self.timeless:IsShown() then
+		scroll:SetContentDimension(0, 1)
+		self.timeless:Draw(x, y, width, height)
+		return
+	end
 	if row.options and self.search:IsRanking(row) and row ~= self.search.current then
 		self:DrawOptions(row.options, x, y, width)
 		return
@@ -801,6 +816,9 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 			clicked = true
 		elseif event.type == "KeyUp" and isMouseInRegion(viewPort) then
 			local scroll = GetCursorPos() < self.x + margin + listWidth and controls.listScroll or controls.resultScroll
+			if scroll == controls.resultScroll and self.timeless:IsShown() then
+				scroll = GetCursorPos() < self.timeless.x + self.timeless.detailX and controls.timelessScroll or controls.detailScroll
+			end
 			if scroll:IsScrollDownKey(event.key) then
 				scroll:Scroll(1)
 			elseif scroll:IsScrollUpKey(event.key) then
@@ -821,7 +839,13 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	self:DrawResults(viewPort)
 	self:DrawControls(viewPort)
 
-	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped or controls.jewelKind.dropped then
+	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped or controls.jewelKind.dropped
+		or controls.timelessName.dropped then
+		return
+	end
+	if self.timeless.hovered or self.timeless.dragX then
+		self.timeless:DrawTooltip(self.tooltip, viewPort)
+		self.timeless:ProcessInput(inputEvents)
 		return
 	end
 	local hovered = self.hoveredItem

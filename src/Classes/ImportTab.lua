@@ -353,7 +353,7 @@ function ImportTabClass:ImportTab(build)
 				if not self.importCodeSite then
 					self.build.configTab:TickFromSharedBuild()
 				end
-				self.build.viewMode = "TREE"
+				self.build.viewMode = "HOME"
 			end)
 		elseif self.controls.importCodeMode.selIndex == 3 then
 			-- Import as comparison build
@@ -371,7 +371,7 @@ function ImportTabClass:ImportTab(build)
 				if not self.importCodeSite then
 					self.build.configTab:TickFromSharedBuild()
 				end
-				self.build.viewMode = "TREE"
+				self.build.viewMode = "HOME"
 			end
 			if self.build.unsaved then
 				main:OpenConfirmPopup("Open shared build", colorCodes.WARNING.."Changes you haven't saved in the current build will be lost.", "Open anyway", openAsNew)
@@ -1108,9 +1108,14 @@ function ImportTabClass:DownloadEverything(onDone, onFail)
 		self:ImportItemsAndSkills(charData)
 		-- Anything other than plain success, such as skipped gems, is reported as it is
 		if self.charImportStatus:sub(1, #colorCodes.POSITIVE) == colorCodes.POSITIVE then
-			self.charImportStatus = colorCodes.POSITIVE.."Character imported. Look through it in the tabs above."
+			self.charImportStatus = colorCodes.POSITIVE.."Character imported."
 		end
+		local isPlain = self.charImportStatus:sub(1, #colorCodes.POSITIVE) == colorCodes.POSITIVE
 		self:TickConfigFromImport()
+		if isPlain then
+			self.build.viewMode = "HOME"
+			self.build.homeTab:ShowNotice(self.charImportStatus)
+		end
 		if onDone then
 			onDone()
 		end

@@ -462,6 +462,86 @@ describe("Upgrades tab", function()
 				assert.is_true(math.abs(search:Measure(base, output).newDPS - expected.newDPS) < 0.01)
 			end)
 
+			it("only lists numbers that give what was asked for", function()
+				rank("Heroic Tragedy")
+				local name = row.optionsInfo.pool[1].name
+				row.wanted = { [name] = 2 }
+				local options = rank("Heroic Tragedy")
+				assert.is_true(#options > 1)
+				assert.is_true(row.optionsInfo.total > 0 and row.optionsInfo.total < 7901)
+				for index = 2, #options do
+					local count = 0
+					for _, notable in ipairs(options[index].notables) do
+						count = count + (notable.to.dn == name and 1 or 0)
+					end
+					assert.is_true(count >= 2)
+				end
+				row.wanted = { [name] = 20 }
+				assert.are.equal(0, #rank("Heroic Tragedy"))
+				row.wanted = nil
+			end)
+
+			it("uses the name that was picked", function()
+				rank("Heroic Tragedy")
+				for _, name in ipairs(row.optionsInfo.names) do
+					row.leaderKey = name.key
+					local options = rank("Heroic Tragedy")
+					assert.are.equal(name.key, options[2].leaderKey)
+					assert.is_truthy(options[2].item.raw:find(name.key, 1, true))
+					assert.are.equal(1, #options[2].entries)
+					assert.is_truthy(name.keystone.dn)
+				end
+				row.leaderKey = nil
+			end)
+
+			it("shows the numbers as a chart, a list and stats, and looks for several at once", function()
+				local tab = build.upgradesTab
+				tab.row = row
+				build.viewMode = "UPGRADES"
+				rank("Heroic Tragedy")
+				local view = tab.timeless
+				for _, mode in ipairs({ "LIST", "STATS", "CHART" }) do
+					tab.controls["timeless" .. mode].onClick()
+					runCallback("OnFrame")
+					assert.is_true(view:IsShown())
+				end
+				local options = view:GetOptions()
+				assert.are.equal(#options, #view.dots)
+				assert.are.same({ options[1] }, view:GetPicked())
+				view:Pick(options[3], true)
+				assert.are.same({ options[1], options[3] }, view:GetPicked())
+				runCallback("OnFrame")
+				tab.controls.timelessPrices.onClick()
+				run()
+				local wanted = { }
+				for _, filter in ipairs(sent[#sent].query.stats[1].filters) do
+					wanted[filter.value.min] = true
+				end
+				assert.is_true(wanted[options[1].seeds[1]])
+				assert.is_true(wanted[options[3].seeds[1]])
+				assert.is_nil(wanted[options[2].seeds[1]])
+				search:PickOption(row, nil)
+				runCallback("OnFrame")
+				-- A box around everything
+				view:PickBox(-10000, -10000, 10000, 10000)
+				assert.are.equal(#options, #view:GetPicked())
+				view:Pick(options[2])
+				assert.are.same({ options[2] }, view:GetPicked())
+				-- Trying one on keeps the list
+				tab.controls.timelessTry.onClick()
+				runCallback("OnFrame")
+				runCallback("OnFrame")
+				assert.is_true(view:IsWorn(options[2]))
+				assert.are.equal(build.outputRevision, row.optionsRevision)
+				search:PutBack(row)
+				view:Want(row.optionsInfo.pool[1].name, 1)
+				run()
+				assert.are.equal(1, row.wanted[row.optionsInfo.pool[1].name])
+				view:Want(row.optionsInfo.pool[1].name, -1)
+				run()
+				assert.is_nil(row.wanted)
+			end)
+
 			it("opens from the button on the tree", function()
 				build.viewMode = "TREE"
 				build.treeTab.controls.findTimelessJewel.onClick()

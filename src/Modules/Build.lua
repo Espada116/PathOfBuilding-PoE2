@@ -374,6 +374,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	-- Controls: tab bar, in the order of the Ctrl+number shortcuts
 	local lastTab
 	for _, tab in ipairs({
+		{ id = "modeHome", mode = "HOME", label = "Home", key = "Ctrl+H", desc = "Your whole character on one page" },
 		{ id = "modeTree", mode = "TREE", label = "Tree", key = "Ctrl+1", desc = "Allocate passives and ascendancy" },
 		{ id = "modeSkills", mode = "SKILLS", label = "Skills", key = "Ctrl+2", desc = "Skill gems and their supports" },
 		{ id = "modeItems", mode = "ITEMS", label = "Items", key = "Ctrl+3", desc = "Equipment, flasks, charms and jewels" },
@@ -384,9 +385,12 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		{ id = "modeCompare", mode = "COMPARE", label = "Compare", key = "Ctrl+8", desc = "Put this build next to another one" },
 		{ id = "modeGuide", mode = "GUIDE", label = "Guide", key = "Ctrl+9", desc = "See what you still need to match a Mobalytics guide" },
 		{ id = "modeUpgrades", mode = "UPGRADES", label = "Upgrades", key = "Ctrl+G", desc = "Find better gear and jewels on the trade site" },
-		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
+		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", short = "Import", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
 	}) do
-		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, tab.label, function()
+		local function getLabel()
+			return main.screenW < 1400 and tab.short or tab.label
+		end
+		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, getLabel, function()
 			if tab.mode == "IMPORT" then
 				self:OpenImportTab()
 			else
@@ -396,7 +400,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		control.style = "TAB"
 		control.textHeight = 16
 		control.width = function()
-			return DrawStringWidth(16, "VAR", tab.label) + (main.screenW < 1400 and 9 or 24)
+			return DrawStringWidth(16, "VAR", getLabel()) + (main.screenW < 1400 and 9 or 24)
 		end
 		control.locked = function() return self.viewMode == tab.mode end
 		control.tooltipFunc = function(tooltip)
@@ -581,6 +585,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.compareTab = new("CompareTab"):CompareTab(self)
 	self.guideTab = new("GuideTab"):GuideTab(self)
 	self.upgradesTab = new("UpgradesTab"):UpgradesTab(self)
+	self.homeTab = new("HomeTab"):HomeTab(self)
 	-- Used for pinned calculation panes
 	self.overlayPanes = { }
 
@@ -1396,6 +1401,8 @@ function buildMode:OnFrame(inputEvents)
 					self.viewMode = "GUIDE"
 				elseif event.key == "g" then
 					self.viewMode = "UPGRADES"
+				elseif event.key == "h" then
+					self.viewMode = "HOME"
 				end
 			end
 		elseif event.type == "KeyUp" and event.key == "LEFTBUTTON" and self.controls.pointDisplay:IsMouseInBounds() then
@@ -1518,6 +1525,8 @@ function buildMode:OnFrame(inputEvents)
 		self.guideTab:Draw(tabViewPort, inputEvents)
 	elseif self.viewMode == "UPGRADES" then
 		self.upgradesTab:Draw(tabViewPort, inputEvents)
+	elseif self.viewMode == "HOME" then
+		self.homeTab:Draw(tabViewPort, inputEvents)
 	end
 
 	-- Draw overlay panes on top of all tab content (last = topmost)

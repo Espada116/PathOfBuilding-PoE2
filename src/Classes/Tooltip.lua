@@ -125,6 +125,11 @@ function TooltipClass:Tooltip()
 	return self
 end
 
+--- The icon of a skill
+function TooltipClass:GetSkillAsset(name)
+	return getSkillAssetByName(name)
+end
+
 function TooltipClass:Clear(clearUpdateParams)
 	wipeTable(self.lines)
 	wipeTable(self.blocks)
