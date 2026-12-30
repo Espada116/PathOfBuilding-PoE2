@@ -25,6 +25,7 @@ local buildMode = new("ControlHost"):ControlHost()
 
 local PlainTerms = LoadModule("Modules/PlainTerms")
 local BuildAdvice = LoadModule("Modules/BuildAdvice")
+local damageDetails = LoadModule("Modules/DamageDetails")
 
 -- Outputs that can be the headline damage number in the summary
 local damageTotals = {
@@ -529,7 +530,15 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.buildFlag = true
 	end)
 	self.controls.statBoxAnchor = new("Control"):Control({ "TOPLEFT", self.controls.mainSkillMinionSkillStatSet, "BOTTOMLEFT", true }, { 0, 2, 0, 0 })
-	self.controls.summary = new("BuildSummaryControl"):BuildSummaryControl({ "TOPLEFT", self.controls.statBoxAnchor, "BOTTOMLEFT" }, { 0, 6, 300, 146 }, self)
+	self.controls.summary = new("BuildSummaryControl"):BuildSummaryControl({ "TOPLEFT", self.controls.statBoxAnchor, "BOTTOMLEFT" }, { 0, 6, 300, 172 }, self)
+	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 300, 20 }, "What does this DPS count?", function()
+		damageDetails.Open(self)
+	end)
+	self.controls.damageDetails.textHeight = 14
+	self.controls.damageDetails.tooltipText = "^7Charges, buffs and other things that this number takes for granted, and your DPS without each one"
+	self.controls.damageDetails.shown = function()
+		return self.controls.summary:IsShown()
+	end
 	self.controls.statBox = new("TextListControl"):TextListControl({ "TOPLEFT", self.controls.summary, "BOTTOMLEFT" }, { 0, 4, 304, 0 }, { { x = 4, align = "LEFT" }, { x = 278, align = "RIGHT_X" } })
 	self.controls.statBox.style = "PLAIN"
 	self.controls.statBox.height = function(control)

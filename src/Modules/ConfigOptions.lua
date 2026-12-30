@@ -209,6 +209,10 @@ local configSettings = {
 	{ var = "Unbound", type = "check", label = "Are you Unbound?", ifSkill = "Unbound Avatar", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:Unbound", "FLAG", true, "Config")
 	end },
+	{ label = "Barrage:", ifSkill = "Barrage" },
+	{ var = "leaveOutBarrage", type = "check", label = "Leave Barrage out of DPS?", ifSkill = "Barrage", tooltip = "Barrage only empowers your next attack and then has a cooldown,\nbut DPS is worked out as if it empowered every attack.\nTick this to see your DPS without it.", apply = function(val, modList, enemyModList)
+		modList:NewMod("LeaveOutBarrage", "FLAG", true, "Config")
+	end },
 	{ label = "Bladestorm:", ifSkill = "Bladestorm", includeTransfigured = true },
 	{ var = "bladestormInBloodstorm", type = "check", label = "Are you in a Bloodstorm?", ifSkill = "Bladestorm", includeTransfigured = true, apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:BladestormInBloodstorm", "FLAG", true, "Config", { type = "SkillName", skillName = "Bladestorm", includeTransfigured = true })

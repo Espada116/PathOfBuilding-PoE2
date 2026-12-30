@@ -138,7 +138,7 @@ function BuildSummaryClass:Draw(viewPort)
 	-- Resource pools
 	local cellWidth = m_floor(width / 4)
 	for i, pool in ipairs(pools) do
-		local cellX, cellY = x + (i - 1) * cellWidth, y + 62
+		local cellX, cellY = x + (i - 1) * cellWidth, y + 88
 		local value = output[pool.stat] or 0
 		local unreserved = output[pool.stat.."Unreserved"]
 		local over = unreserved and unreserved < 0
@@ -159,7 +159,7 @@ function BuildSummaryClass:Draw(viewPort)
 
 	-- Resistances, with a bar showing how close each one is to its maximum
 	for i, resist in ipairs(resists) do
-		local cellX, cellY = x + (i - 1) * cellWidth, y + 104
+		local cellX, cellY = x + (i - 1) * cellWidth, y + 130
 		local value = output[resist.stat.."Resist"] or 0
 		local over = output[resist.stat.."ResistOverCap"] or 0
 		local missing = output["Missing"..resist.stat.."Resist"] or 0

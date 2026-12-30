@@ -1065,32 +1065,39 @@ local function getOtherValues(varData, cur)
 	return { (tonumber(cur) or 0) + 1, (tonumber(cur) or 0) + 10 }
 end
 
---- Whether an option changes the main skill's damage or the hit pool. Leaves the build as it was.
-function ConfigTabClass:DoesOptionMatter(varData, calcFunc, base)
+--- The numbers of the build with an option set to something else. Leaves the build as it was.
+---@param calcFunc fun(): table From CalcsTab:GetMiscCalculator
+---@return table output
+function ConfigTabClass:TryOption(var, value, calcFunc)
 	local build = self.build
 	local configSet = self.configSets[self.activeConfigSetId]
 	local input, buildFlag = configSet.input, build.buildFlag
-	local ownValue, placeholder = input[varData.var], copyTable(configSet.placeholder)
-	local function differs(output, key)
-		local old, new = base[key] or 0, output[key] or 0
-		return math.abs(new - old) > math.abs(old) * 0.0005
-	end
-	local matters = false
-	for _, value in ipairs(getOtherValues(varData, ownValue or self:GetDefaultState(varData.var))) do
-		input[varData.var] = value
-		self:BuildModList()
-		local output = calcFunc()
-		if differs(output, "CombinedDPS") or differs(output, "TotalEHP") or output.Minion and base.Minion and output.Minion.CombinedDPS ~= base.Minion.CombinedDPS then
-			matters = true
-			break
-		end
-	end
-	input[varData.var] = ownValue
+	local ownValue, placeholder = input[var], copyTable(configSet.placeholder)
+	input[var] = value
+	self:BuildModList()
+	local output = calcFunc()
+	input[var] = ownValue
 	self:BuildModList()
 	configSet.placeholder = placeholder
 	self.placeholder = placeholder
 	build.buildFlag = buildFlag
-	return matters
+	return output
+end
+
+--- Whether an option changes the main skill's damage or the hit pool. Leaves the build as it was.
+function ConfigTabClass:DoesOptionMatter(varData, calcFunc, base)
+	local ownValue = self.configSets[self.activeConfigSetId].input[varData.var]
+	local function differs(output, key)
+		local old, new = base[key] or 0, output[key] or 0
+		return math.abs(new - old) > math.abs(old) * 0.0005
+	end
+	for _, value in ipairs(getOtherValues(varData, ownValue or self:GetDefaultState(varData.var))) do
+		local output = self:TryOption(varData.var, value, calcFunc)
+		if differs(output, "CombinedDPS") or differs(output, "TotalEHP") or output.Minion and base.Minion and output.Minion.CombinedDPS ~= base.Minion.CombinedDPS then
+			return true
+		end
+	end
+	return false
 end
 
 --- Finds out bit by bit which options matter, again after every change to the build.
