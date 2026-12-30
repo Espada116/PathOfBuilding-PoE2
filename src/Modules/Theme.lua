@@ -17,45 +17,44 @@ end
 
 ---@class Theme
 Theme = {
-	-- Height of the bar at the top of the build screen
-	headerHeight = 52,
-	-- Total width of the side bar, including its border
+	-- Total width of the side bar with the numbers, including its border
 	sideBarWidth = 312,
-	-- The font of headings and large numbers (Barlow Semi Condensed)
+	-- The font of headings and large numbers (Figtree)
 	headingFont = "FONTIN SC ITALIC",
 	colors = {
 		-- Surfaces, from furthest back to closest
-		canvas = hex("070B14"),
-		field = hex("0A111E"),
-		panel = hex("111A2A"),
-		bar = hex("0C1422"),
-		raised = hex("1E2B42"),
-		hover = hex("2B3C59"),
+		rail = hex("141517"),
+		canvas = hex("1C1D20"),
+		field = hex("17181B"),
+		panel = hex("25272B"),
+		bar = hex("1F2124"),
+		raised = hex("32353A"),
+		hover = hex("3E4248"),
 		-- Outlines
-		lineSoft = hex("1B2740"),
-		line = hex("30415F"),
-		lineHover = hex("7F95B3"),
+		lineSoft = hex("2C2F33"),
+		line = hex("43474E"),
+		lineHover = hex("7D838C"),
 		-- Text and symbols
-		text = hex("F1F5FA"),
-		muted = hex("A9B7C9"),
-		disabled = hex("61718A"),
+		text = hex("EEEFF1"),
+		muted = hex("A4A8AF"),
+		disabled = hex("6B7078"),
 		-- The accent marks what is selected and the main button, and nothing else
-		accent = hex("9FD3DE"),
-		accentHover = hex("C3E6ED"),
-		accentFill = hex("1D3D4A"),
-		onAccent = hex("08222A"),
+		accent = hex("A5CBE8"),
+		accentHover = hex("C4DEF2"),
+		accentFill = hex("2C3F4E"),
+		onAccent = hex("10202C"),
 		-- States
-		bad = hex("FF8A6B"),
-		badFill = hex("3A1F1E"),
+		bad = hex("F28B6E"),
+		badFill = hex("402621"),
 		drop = hex("55B36A"),
 		dropFill = hex("1A3322"),
 	},
 	-- Escape codes for use inside strings
-	headingCode = "^xF1F5FA",
-	mutedCode = "^xA9B7C9",
-	disabledCode = "^x61718A",
-	accentCode = "^x9FD3DE",
-	badCode = "^xFF8A6B",
+	headingCode = "^xEEEFF1",
+	mutedCode = "^xA4A8AF",
+	disabledCode = "^x6B7078",
+	accentCode = "^xA5CBE8",
+	badCode = "^xF28B6E",
 }
 
 --- Sets the draw colour to one of the theme colours
@@ -81,9 +80,9 @@ local corners = { }
 local fade
 
 --- Draws a box with rounded corners in the current colour
----@param radius number? @3, 4, 6 or 8. Picked by height when left out
+---@param radius number? @3, 4, 6, 8, 10, 12 or 16. Picked by height when left out
 function Theme:Round(x, y, width, height, radius)
-	radius = radius or height > 60 and 8 or height > 28 and 6 or height > 16 and 4 or 3
+	radius = radius or height > 60 and 12 or height > 32 and 10 or height > 24 and 8 or height > 16 and 6 or 4
 	if width < radius * 2 or height < radius * 2 then
 		DrawImage(nil, x, y, width, height)
 		return
@@ -123,10 +122,38 @@ end
 
 --- Draws a rounded box with an outline in the current colour
 function Theme:Outlined(x, y, width, height, fill, radius)
-	radius = radius or height > 60 and 8 or height > 28 and 6 or height > 16 and 4 or 3
+	radius = radius or height > 60 and 12 or height > 32 and 10 or height > 24 and 8 or height > 16 and 6 or 4
 	self:Round(x, y, width, height, radius)
 	self:Set(fill)
 	self:Round(x + 1, y + 1, width - 2, height - 2, radius)
+end
+
+local cutCorners
+--- Rounds the corners of something already drawn, by covering them with a theme colour
+---@param radius number? @12 when left out
+function Theme:CutCorners(x, y, width, height, name, radius)
+	radius = radius or 12
+	if not cutCorners then
+		cutCorners = NewImageHandle()
+		cutCorners:Load("Assets/ui/corners.png", "CLAMP")
+	end
+	self:Set(name)
+	local right, bottom = x + width - radius, y + height - radius
+	DrawImage(cutCorners, x, y, radius, radius, 0, 0, 0.5, 0.5)
+	DrawImage(cutCorners, right, y, radius, radius, 0.5, 0, 1, 0.5)
+	DrawImage(cutCorners, x, bottom, radius, radius, 0, 0.5, 0.5, 1)
+	DrawImage(cutCorners, right, bottom, radius, radius, 0.5, 0.5, 1, 1)
+end
+
+local navIcons
+--- Draws a picture of the menu in the current colour
+---@param index number @From 0: the pages in the order of the menu, then the arrow back
+function Theme:NavIcon(index, x, y, size)
+	if not navIcons then
+		navIcons = NewImageHandle()
+		navIcons:Load("Assets/ui/nav.png", "CLAMP")
+	end
+	DrawImage(navIcons, x, y, size, size, index / 16, 0, (index + 1) / 16, 1)
 end
 
 --- Fades from the current colour to nothing

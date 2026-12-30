@@ -24,10 +24,10 @@ local pools = {
 }
 
 local resists = {
-	{ stat = "Fire", bright = "^xFFA46B" },
-	{ stat = "Cold", bright = "^x8CC4F5" },
-	{ stat = "Lightning", bright = "^xFFE07A" },
-	{ stat = "Chaos", bright = "^xF09AD8" },
+	{ stat = "Fire", color = "^xE08A52" },
+	{ stat = "Cold", color = "^x6FA8DC" },
+	{ stat = "Lightning", color = "^xD9BE55" },
+	{ stat = "Chaos", color = "^xD07FBC" },
 }
 
 -- Damage outputs in the order they should be preferred as the headline
@@ -144,35 +144,62 @@ local function getResistHelp(output, resist)
 	return help, immune
 end
 
---- The same numbers in the large type of the home page, without boxes
-function BuildSummaryClass:DrawLarge(output)
+--- The same numbers in one row across the home page
+function BuildSummaryClass:DrawStrip(output)
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
-	local isSmall = height < 350
-	local function drawNumber(cellX, cellY, size, captionSize, number, color, caption, stat, help)
-		local cellWidth = m_max(DrawStringWidth(size, Theme.headingFont, number), DrawStringWidth(captionSize, "VAR", caption))
-		local hovered = self:AddCell(cellX, cellY, cellWidth, size + captionSize, stat, help)
-		DrawString(cellX, cellY, "LEFT", size, Theme.headingFont, color..number)
-		DrawString(cellX, cellY + size, "LEFT", captionSize, "VAR", (hovered and "^7" or Theme.mutedCode)..caption)
-		return cellWidth
+	local gap = width < 1200 and 24 or 36
+	local cellX = x + (width < 1200 and 20 or 26)
+	local middle = y + m_floor(height / 2)
+	local function drawNumber(size, number, color, caption, stat, help)
+		local top = middle - m_floor((size + 20) / 2)
+		local cellWidth = m_max(DrawStringWidth(size, Theme.headingFont, number), DrawStringWidth(14, "VAR", caption))
+		local hovered = self:AddCell(cellX, top, cellWidth, size + 20, stat, help)
+		DrawString(cellX, top, "LEFT", 14, "VAR", (hovered and "^7" or Theme.mutedCode)..caption)
+		DrawString(cellX, top + 20, "LEFT", size, Theme.headingFont, color..number)
+		return cellWidth, DrawStringWidth(14, "VAR", caption)
 	end
-	local damageLabel, damage, _, damageHelp = self:GetDamage(output)
-	local size = isSmall and 80 or 104
-	drawNumber(x, y, size, 18, shorten(damage), Theme.headingCode, damageLabel, "damage", { "^7"..damageHelp })
-	y = y + size + (isSmall and 44 or 54)
-	size = isSmall and 40 or 56
-	drawNumber(x, y, size, 18, shorten(output.TotalEHP or 0), Theme.headingCode, "Effective hit pool", "TotalEHP", { "^7"..PlainTerms.stats.TotalEHP })
-	y = y + size + (isSmall and 26 or 38)
-	local cellWidth = m_floor(m_min(width, 340) / 4)
-	for i, pool in ipairs(pools) do
+	local damageLabel, damage, actor, damageHelp = self:GetDamage(output)
+	-- Names the skill where that's known and short
+	local mainSkill = self.build.calcsTab.mainEnv and self.build.calcsTab.mainEnv.player.mainSkill
+	local skillName = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect.name
+	if damageLabel == "Skill DPS" and actor == "player" and skillName and #skillName <= 18 then
+		damageLabel = skillName.." DPS"
+	end
+	local cellWidth, captionWidth = drawNumber(40, shorten(damage), Theme.headingCode, damageLabel, "damage", { "^7"..damageHelp })
+	-- The button that explains the damage goes after its name
+	self.detailsX = cellX - x + captionWidth + 6
+	cellX = cellX + m_max(cellWidth, captionWidth + 24) + gap
+	cellX = cellX + drawNumber(40, shorten(output.TotalEHP or 0), Theme.headingCode, "Effective hit pool", "TotalEHP", { "^7"..PlainTerms.stats.TotalEHP }) + gap + (width < 1200 and 0 or 12)
+	for _, pool in ipairs(pools) do
 		local value, unreserved = output[pool.stat] or 0, output[pool.stat.."Unreserved"]
-		drawNumber(x + (i - 1) * cellWidth, y, 28, 16, shorten(value), unreserved and unreserved < 0 and Theme.badCode or value > 0 and Theme.headingCode or Theme.disabledCode, pool.label, pool.stat, getPoolHelp(output, pool))
+		cellX = cellX + drawNumber(22, shorten(value), unreserved and unreserved < 0 and Theme.badCode or value > 0 and Theme.headingCode or Theme.disabledCode, pool.label, pool.stat, getPoolHelp(output, pool)) + gap
 	end
-	y = y + (isSmall and 52 or 66)
-	for i, resist in ipairs(resists) do
+
+	-- Resistances at the other end, with a bar showing how close each one is to its maximum
+	local resistGap = width < 1200 and 14 or 22
+	local resistWidth = m_max(70, m_min(112, m_floor((x + width - 26 - cellX + resistGap) / 4) - resistGap))
+	cellX = x + width - 26 - resistWidth * 4 - resistGap * 3
+	for _, resist in ipairs(resists) do
 		local value = output[resist.stat.."Resist"] or 0
+		local missing = output["Missing"..resist.stat.."Resist"] or 0
 		local help, immune = getResistHelp(output, resist)
-		drawNumber(x + (i - 1) * cellWidth, y, 28, 16, immune and "Immune" or s_format("%d%%", value), value < 0 and not immune and Theme.badCode or resist.bright, resist.stat, resist.stat.."Resist", help)
+		local hovered = self:AddCell(cellX, middle - 20, resistWidth, 40, resist.stat.."Resist", help)
+		local text = immune and "Immune" or s_format("%d%%", value)
+		local label = resist.stat
+		if DrawStringWidth(14, "VAR", label) + DrawStringWidth(18, "VAR BOLD", text) + 6 > resistWidth then
+			label = label:sub(1, 5)
+		end
+		DrawString(cellX, middle - 14, "LEFT", 14, "VAR", (hovered and "^7" or Theme.mutedCode)..label)
+		DrawString(cellX + resistWidth, middle - 17, "RIGHT_X", 18, "VAR BOLD", (value < 0 and not immune and Theme.badCode or "^7")..text)
+		Theme:Set("hover")
+		Theme:Round(cellX, middle + 9, resistWidth, 6, 3)
+		local barWidth = m_floor(resistWidth * (immune and 1 or m_max(0, m_min(1, value / m_max(value + missing, 1)))))
+		if barWidth >= 6 then
+			SetDrawColor(resist.color)
+			Theme:Round(cellX, middle + 9, barWidth, 6, 3)
+		end
+		cellX = cellX + resistWidth + resistGap
 	end
 	SetDrawColor(1, 1, 1)
 end
@@ -184,7 +211,7 @@ function BuildSummaryClass:Draw(viewPort)
 		return
 	end
 	if self.build.viewMode == "HOME" then
-		return self:DrawLarge(output)
+		return self:DrawStrip(output)
 	end
 	local x, y = self:GetPos()
 	local width = self:GetSize()
@@ -236,14 +263,14 @@ function BuildSummaryClass:Draw(viewPort)
 			Theme:Set("hover")
 			DrawImage(nil, cellX, cellY - 2, cellWidth - 4, 42)
 		end
-		DrawString(cellX + 2, cellY, "LEFT", 14, "VAR", resist.bright..resist.stat)
+		DrawString(cellX + 2, cellY, "LEFT", 14, "VAR", resist.color..resist.stat)
 		-- An elemental resistance below its maximum stands out
 		Theme:Set(immune and "text" or value < 0 and "bad" or missing > 0 and resist.stat ~= "Chaos" and "accent" or "text")
 		DrawString(cellX + 2, cellY + 14, "LEFT", 20, Theme.headingFont, immune and "Immune" or s_format("%d%%", value))
 		local barWidth = cellWidth - 8
 		Theme:Set("raised")
 		DrawImage(nil, cellX + 2, cellY + 35, barWidth, 3)
-		SetDrawColor(resist.bright)
+		SetDrawColor(resist.color)
 		DrawImage(nil, cellX + 2, cellY + 35, barWidth * m_max(0, m_min(1, value / m_max(max, 1))), 3)
 	end
 	SetDrawColor(1, 1, 1)

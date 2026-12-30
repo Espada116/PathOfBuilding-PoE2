@@ -39,12 +39,11 @@ function FirstStepsClass:FirstStepsControl(build)
 	end
 	-- Centred over the tree
 	self.x = function()
-		return m_floor(Theme.sideBarWidth + (main.screenW - Theme.sideBarWidth - width) / 2)
+		return m_floor(build:GetContentX() + (main.screenW - build:GetContentX() - width) / 2)
 	end
 	self.y = function()
-		local top = Theme.headerHeight
 		local _, height = self:GetSize()
-		return m_floor(top + (main.screenH - top - height) / 2)
+		return m_floor((main.screenH - height) / 2)
 	end
 	self.height = function()
 		if self.step == "CLASS" then

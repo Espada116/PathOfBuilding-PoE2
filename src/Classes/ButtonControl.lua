@@ -40,6 +40,24 @@ function ButtonClass:IsMouseOver()
 	return self:IsMouseInBounds()
 end
 
+--- An entry of the menu on the left: a picture with its name beside it, or below it when the menu is narrow
+function ButtonClass:DrawNav(x, y, width, height, locked, hovered)
+	if locked or hovered then
+		Theme:Set(locked and "raised" or "panel")
+		Theme:Round(x, y, width, height, 10)
+	end
+	local label = self:GetProperty("label")
+	Theme:Set(locked and "accent" or hovered and "text" or "muted")
+	if width > 120 then
+		Theme:NavIcon(self.navIcon, x + 12, y + m_floor((height - 20) / 2), 20)
+		DrawString(x + 42, y + m_floor((height - 16) / 2), "LEFT", 16, locked and "VAR BOLD" or "VAR", (locked or hovered) and "^7" .. label or Theme.mutedCode .. label)
+	else
+		local top = y + m_floor((height - 34) / 2)
+		Theme:NavIcon(self.navIcon, x + m_floor(width / 2) - 10, top, 20)
+		DrawString(x + m_floor(width / 2), top + 22, "CENTER_X", 12, locked and "VAR BOLD" or "VAR", (locked or hovered) and "^7" .. label or Theme.mutedCode .. label)
+	end
+end
+
 function ButtonClass:Draw(viewPort, noTooltip)
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
@@ -56,7 +74,9 @@ function ButtonClass:Draw(viewPort, noTooltip)
 			Theme:Set("accent")
 			DrawImage(nil, m_floor(x + (width - textWidth) / 2), y + m_floor(height / 2) + 15, textWidth, 3)
 		end
-	elseif style == "LINK" then
+	elseif style == "NAV" then
+		self:DrawNav(x, y, width, height, locked, mOver)
+	elseif style == "LINK" or style == "QUIET" then
 		-- Only text
 	elseif primary then
 		Theme:Box(x, y, width, height, mOver and "accentHover" or "accent")
@@ -81,7 +101,7 @@ function ButtonClass:Draw(viewPort, noTooltip)
 		Theme:Set("disabled")
 	elseif style == "LINK" then
 		Theme:Set(mOver and "accentHover" or "accent")
-	elseif style == "TAB" and not locked and not mOver then
+	elseif (style == "TAB" or style == "QUIET") and not locked and not mOver then
 		Theme:Set("muted")
 	else
 		Theme:Set(primary and "onAccent" or "text")
@@ -90,7 +110,9 @@ function ButtonClass:Draw(viewPort, noTooltip)
 	if primary then
 		label = StripEscapes(label)
 	end
-	if label == "+" then
+	if style == "NAV" then
+		-- Drawn already
+	elseif label == "+" then
 		DrawImage(nil, x + width * 0.2, y + height * 0.45, width * 0.6, height * 0.1)
 		DrawImage(nil, x + width * 0.45, y + height * 0.2, width * 0.1, height * 0.6)
 	elseif label == "-" then

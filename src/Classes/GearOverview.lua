@@ -66,7 +66,7 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 	self.x, self.y, self.width, self.height = x, y, width, height
 	local scroll = self.tab.controls.resultScroll
 	DrawString(x + padding, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "What each item gives you")
-	DrawString(x + padding, y + 36, "LEFT", 16, "VAR", "^7How much you would lose without it. The top ones give you the least, so start looking there.")
+	DrawString(x + padding, y + 36, "LEFT", 16, "VAR", width < 640 and "^7How much you would lose without it, weakest first." or "^7How much you would lose without it. The top ones give you the least, so start looking there.")
 	if not self.search:UpdateWorth(rows, 20) then
 		self.rows = { }
 		scroll:SetContentDimension(0, 1)
@@ -77,8 +77,10 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 	self.rows = rows
 	scroll:SetContentDimension(#rows * rowHeight, scroll.height)
 	local rightX = width - padding - (scroll:IsShown() and scroll.enabled and 14 or 0) - buttonWidth
-	local poolX, columnWidth = rightX - 28, 96
-	local dpsX = poolX - columnWidth - 20
+	-- In a small window the names need the space more than the bars do
+	local isNarrow = width < 640
+	local poolX, columnWidth = rightX - (isNarrow and 16 or 28), isNarrow and 58 or 96
+	local dpsX = poolX - columnWidth - (isNarrow and 12 or 20)
 	DrawString(x + dpsX, y + 68, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "DPS")
 	DrawString(x + poolX, y + 68, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "Hit pool")
 
@@ -109,7 +111,10 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 		if row.worth then
 			if isFirst then
 				isFirst = false
-				DrawString(textX + DrawStringWidth(14, "VAR", row.label) + 12, top + 27, "LEFT", 14, "VAR", Theme.accentCode .. "Gives least")
+				local tagX = textX + DrawStringWidth(14, "VAR", row.label) + 12
+				if tagX + DrawStringWidth(14, "VAR", "Gives least") <= textX + textWidth then
+					DrawString(tagX, top + 27, "LEFT", 14, "VAR", Theme.accentCode .. "Gives least")
+				end
 			end
 			for column, value in ipairs({ row.worth.dps, row.worth.pool }) do
 				local columnX = column == 1 and dpsX or poolX

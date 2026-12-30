@@ -12,6 +12,8 @@ local BuildAdviceClass = newClass("BuildAdviceControl", "Control")
 local headerHeight = 24
 local rowHeight = 20
 local shortRows = 4
+-- The same for the card on the home page
+local cardHeaderHeight, cardRowHeight, cardRows = 50, 40, 3
 
 function BuildAdviceClass:BuildAdviceControl(anchor, rect, build)
 	self:Control(anchor, rect)
@@ -40,11 +42,26 @@ function BuildAdviceClass:SetAdvice(advice, started)
 	self.started = started
 end
 
+--- On the home page the advice is a card with larger lines and buttons
+function BuildAdviceClass:IsCard()
+	return self.build.viewMode == "HOME"
+end
+
+function BuildAdviceClass:GetCardHeight()
+	return cardHeaderHeight + self:GetRowCount() * cardRowHeight + (self:HasMoreRow() and 28 or 0) + 12
+end
+
 function BuildAdviceClass:HasMoreRow()
+	if self:IsCard() then
+		return #self.advice > cardRows
+	end
 	return #self.advice > shortRows + 1
 end
 
 function BuildAdviceClass:GetRowCount()
+	if self:IsCard() then
+		return math.min(#self.advice, self.showAll and 6 or cardRows)
+	end
 	-- A single hidden line would take as much room as the line that offers to show it
 	return (self.showAll or not self:HasMoreRow()) and #self.advice or shortRows
 end
@@ -58,6 +75,13 @@ function BuildAdviceClass:GetHoveredPart()
 	end
 	local _, y = self:GetPos()
 	local _, cursorY = GetCursorPos()
+	if self:IsCard() then
+		local row = math.floor((cursorY - y - cardHeaderHeight) / cardRowHeight) + 1
+		if row >= 1 and row <= self:GetRowCount() then
+			return "ROW", row
+		end
+		return self:HasMoreRow() and row == self:GetRowCount() + 1 and "MORE" or nil
+	end
 	if cursorY < y + headerHeight then
 		return "HEADER"
 	elseif self.collapsed then
@@ -114,7 +138,56 @@ local function fit(text, height, width)
 	return text:sub(1, DrawStringCursorIndex(height, "VAR", text, width - 12, 0) - 1).."..."
 end
 
+function BuildAdviceClass:DrawCard()
+	local x, y = self:GetPos()
+	local width, height = self:GetSize()
+	local part, hoveredRow = self:GetHoveredPart()
+	Theme:Set("panel")
+	Theme:Round(x, y, width, height, 16)
+	DrawString(x + 22, y + 19, "LEFT", 18, Theme.headingFont, Theme.headingCode..(self.started and "What to improve" or "Next steps"))
+	local buttonText = self.started and "Fix" or "Go"
+	local buttonWidth = DrawStringWidth(14, "VAR BOLD", buttonText) + 28
+	for row = 1, self:GetRowCount() do
+		local entry = self.advice[row]
+		local rowY = y + cardHeaderHeight + (row - 1) * cardRowHeight
+		local hovered = part == "ROW" and hoveredRow == row
+		if entry.problem then
+			Theme:Set("bad")
+		else
+			SetDrawColor("^xD9BE55")
+		end
+		Theme:Round(x + 22, rowY + 15, 10, 10, 4)
+		Theme:Set(hovered and "hover" or "raised")
+		Theme:Round(x + width - 22 - buttonWidth, rowY + 4, buttonWidth, 32, 10)
+		DrawString(x + width - 22 - math.floor(buttonWidth / 2), rowY + 13, "CENTER_X", 14, "VAR BOLD", "^7"..buttonText)
+		local room = width - 44 - 22 - buttonWidth - 8
+		local size = DrawStringWidth(16, "VAR", entry.text) <= room and 16 or 14
+		DrawString(x + 44, rowY + 20 - size / 2, "LEFT", size, "VAR", "^7"..fit(entry.text, size, room))
+	end
+	if self:HasMoreRow() then
+		DrawString(x + 44, y + cardHeaderHeight + self:GetRowCount() * cardRowHeight + 6, "LEFT", 14, "VAR", (part == "MORE" and "^7" or Theme.mutedCode)..(self.showAll and "Show fewer" or s_format("Show %d more", #self.advice - cardRows)))
+	end
+	if part == "ROW" then
+		self:DrawAdviceTooltip(self.advice[hoveredRow], x, y + cardHeaderHeight + (hoveredRow - 1) * cardRowHeight, width, cardRowHeight)
+	end
+end
+
+function BuildAdviceClass:DrawAdviceTooltip(entry, x, y, width, height)
+	SetDrawLayer(nil, 10)
+	self.tooltip:Clear()
+	self.tooltip:AddLine(16, "^7"..entry.text)
+	if entry.detail then
+		self.tooltip:AddLine(14, "^7"..entry.detail)
+	end
+	self.tooltip:AddLine(14, Theme.mutedCode..s_format("Click to open %s", entry.modeName))
+	self.tooltip:Draw(x, y, width, height, main.viewPort)
+	SetDrawLayer(nil, 0)
+end
+
 function BuildAdviceClass:Draw(viewPort)
+	if self:IsCard() then
+		return self:DrawCard()
+	end
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
 	local part, hoveredRow = self:GetHoveredPart()
@@ -150,15 +223,6 @@ function BuildAdviceClass:Draw(viewPort)
 	end
 
 	if part == "ROW" then
-		local entry = self.advice[hoveredRow]
-		SetDrawLayer(nil, 10)
-		self.tooltip:Clear()
-		self.tooltip:AddLine(16, "^7"..entry.text)
-		if entry.detail then
-			self.tooltip:AddLine(14, "^7"..entry.detail)
-		end
-		self.tooltip:AddLine(14, Theme.mutedCode..s_format("Click to open %s", entry.modeName))
-		self.tooltip:Draw(x, y + headerHeight + (hoveredRow - 1) * rowHeight, width, rowHeight, main.viewPort)
-		SetDrawLayer(nil, 0)
+		self:DrawAdviceTooltip(self.advice[hoveredRow], x, y + headerHeight + (hoveredRow - 1) * rowHeight, width, rowHeight)
 	end
 end

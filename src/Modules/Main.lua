@@ -217,43 +217,67 @@ function main:Init()
 
 	self.anchorMain = new("Control"):Control(nil, { 6, 0, 0, 0 })
 	self.anchorMain.x = function()
-		return self:IsHomePage() and self.modes.BUILD:GetPageMargin() or 6
+		return self.mode == "BUILD" and 0 or 6
 	end
 	self.anchorMain.y = function()
-		return self.screenH - (self:IsHomePage() and 16 or 6)
+		return self.screenH - 6
 	end
-	self.controls.options = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, 0, 68, 20 }, "Options", function()
+	-- In a build these are at the bottom of the menu, side by side or below each other as its width allows
+	local function place(wide, narrow, other)
+		return function()
+			if self.mode ~= "BUILD" then
+				return other
+			end
+			return self.modes.BUILD:GetNavWidth() > 120 and wide or narrow
+		end
+	end
+	local function style()
+		return self.mode == "BUILD" and "QUIET" or nil
+	end
+	self.controls.options = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-8, -26, 0), 68, place(28, 24, 20) }, "Options", function()
 		self:OpenOptionsPopup()
 	end)
-	self.controls.about = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 72, 0, 68, 20 }, "About", function()
+	self.controls.options.style = style
+	self.controls.options.textHeight = function()
+		return self.mode == "BUILD" and self.modes.BUILD:GetNavWidth() <= 120 and 14 or 16
+	end
+	self.controls.about = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(114, 6, 72), place(-8, -2, 0), 68, place(28, 24, 20) }, function()
+		return self.mode == "BUILD" and launch.versionNumber or "About"
+	end, function()
 		self:OpenAboutPopup()
 	end)
-	self.controls.applyUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -24, 140, 20 }, "^x50E050Update Ready", function()
+	self.controls.about.style = style
+	self.controls.about.textHeight = self.controls.options.textHeight
+	self.controls.about.tooltipText = "^7About this program and what has changed"
+	self.controls.applyUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-40, -52, -24), place(168, 68, 140), 24 }, "^x50E050Update", function()
 		self:OpenUpdatePopup()
 	end)
+	self.controls.applyUpdate.textHeight = 14
 	self.controls.applyUpdate.shown = function()
 		return launch.updateAvailable and launch.updateAvailable ~= "none"
 	end
-	self.controls.checkUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -24, 140, 20 }, "", function()
+	self.controls.checkUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-40, -52, -24), place(168, 68, 140), 24 }, "", function()
 		launch:CheckForUpdate()
 	end)
+	self.controls.checkUpdate.textHeight = 14
 	self.controls.checkUpdate.shown = function()
 		return not launch.devMode and (not launch.updateAvailable or launch.updateAvailable == "none")
 	end
 	self.controls.checkUpdate.label = function()
-		return launch.updateCheckRunning and launch.updateProgress or "Check for Update"
+		return launch.updateCheckRunning and launch.updateProgress or place("Check for update", "Update?", "Check for update")()
 	end
 	self.controls.checkUpdate.enabled = function()
 		return not launch.updateCheckRunning
 	end
 	self.controls.forkLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -26, 0, 16 }, "")
 	self.controls.forkLabel.shown = function()
-		return not self:IsHomePage()
+		return self.mode ~= "BUILD"
 	end
 	self.controls.forkLabel.label = function()
 		return "^8PoB Community Fork"
 	end
 	self.controls.versionLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -2, 0, 16 }, "")
+	self.controls.versionLabel.shown = self.controls.forkLabel.shown
 	self.controls.versionLabel.label = function()
 		return "^8Version: "..launch.versionNumber..(launch.versionBranch == "dev" and " (Dev)" or launch.versionBranch == "beta" and " (Beta)" or "")
 	end
@@ -453,12 +477,6 @@ function main:OnFrame()
 	end
 
 	-- Draw main controls
-	if not self:IsHomePage() then
-		Theme:Set("bar")
-		DrawImage(nil, 0, self.screenH - 58, Theme.sideBarWidth, 58)
-		Theme:Set("lineSoft")
-		DrawImage(nil, 8, self.screenH - 58, Theme.sideBarWidth - 16, 1)
-	end
 	self:DrawControls(self.viewPort)
 
 	if self.popups[1] then

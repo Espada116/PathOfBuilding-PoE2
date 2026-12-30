@@ -101,6 +101,23 @@ function ItemArt.DrawTreeAsset(asset, x, y, size)
 	return true
 end
 
+--- Draws the face from the art of a class
+---@param face number[]? @Its middle, in 300ths of the art
+function ItemArt.DrawPortrait(asset, face, x, y, size)
+	if not asset or not asset.found or not face then
+		return false
+	end
+	local left, top, right, bottom = (face[1] - 34) / 300, (face[2] - 30) / 300, (face[1] + 34) / 300, (face[2] + 38) / 300
+	SetDrawColor(1, 1, 1)
+	if asset[2] then
+		local width, height = asset[3] - asset[1], asset[4] - asset[2]
+		DrawImage(asset.handle, x, y, size, size, asset[1] + left * width, asset[2] + top * height, asset[1] + right * width, asset[2] + bottom * height, asset[5] or 1)
+	else
+		DrawImage(asset.handle, x, y, size, size, left, top, right, bottom, asset[1])
+	end
+	return true
+end
+
 --- Draws a passive the way the tree shows it, in its frame
 function ItemArt.DrawPassive(tree, node, x, y, size)
 	local inset = m_floor(size * 0.17)

@@ -106,23 +106,24 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 
 	local miscTooltip = new("Tooltip"):Tooltip()
 
-	-- Controls: header. The tabs follow the way back to the list of builds, the save buttons are at the other end
-	self.controls.back = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, Theme.headerHeight }, "Builds", function()
+	-- Controls: the menu on the left, with the way back to the list of builds above the pages
+	self.controls.back = new("ButtonControl"):ButtonControl(nil, { function() return self:GetNavWidth() > 120 and 14 or 6 end, 14, function() return self:GetNavWidth() - (self:GetNavWidth() > 120 and 28 or 12) end, function() return self:GetNavRowHeight() end }, function()
+		return self:GetNavWidth() > 120 and "All builds" or "Builds"
+	end, function()
 		if self.unsaved then
 			self:OpenSavePopup("LIST")
 		else
 			self:CloseBuild()
 		end
 	end)
-	self.controls.back.style = "TAB"
+	self.controls.back.style = "NAV"
+	self.controls.back.navIcon = 12
 	self.controls.back.tooltipText = "^7Back to your list of builds"
-	self.controls.updateCharacter = new("ButtonControl"):ButtonControl(nil, { function() return main.screenW - self:GetPageMargin() - 138 end, 9, 138, 34 }, function()
-		return self.importTab.updating and "Updating..." or self.importTab.updatedAt and GetTime() - self.importTab.updatedAt < 5000 and "Updated" or "Update character"
+	self.controls.updateCharacter = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, 0 }, function()
+		return self.importTab.updating and "Updating..." or self.importTab.updatedAt and GetTime() - self.importTab.updatedAt < 5000 and "Updated" or self.viewMode == "HOME" and "Update character" or "Update"
 	end, function()
 		self.importTab:UpdateCharacter()
 	end)
-	self.controls.updateCharacter.style = "PRIMARY"
-	self.controls.updateCharacter.textHeight = 16
 	self.controls.updateCharacter.shown = function()
 		return self.importTab ~= nil and self.importTab.lastCharacterHash ~= nil
 	end
@@ -130,26 +131,43 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		return not self.importTab.updating
 	end
 	self.controls.updateCharacter.tooltipText = "^7Gets your character as it is in the game now: level, passives, gear and skills.\nThis replaces what you changed in this build since the last time."
-	self.controls.saveAs = new("ButtonControl"):ButtonControl(nil, { function()
-		return (self.controls.updateCharacter:IsShown() and self.controls.updateCharacter:GetPos() - 8 or main.screenW - self:GetPageMargin()) - 74
-	end, 9, 74, 34 }, "Save as", function()
+	self.controls.saveAs = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, 0 }, "Save as", function()
 		self:OpenSaveAsPopup()
 	end)
-	self.controls.saveAs.textHeight = 16
+	self.controls.saveAs.shown = function()
+		return self.viewMode ~= "HOME"
+	end
 	self.controls.saveAs.enabled = function()
 		return self.dbFileName
 	end
-	self.controls.save = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.saveAs, "LEFT" }, { -8, 0, 58, 34 }, "Save", function()
+	self.controls.save = new("ButtonControl"):ButtonControl(nil, { 0, 0, 0, 0 }, "Save", function()
 		self:SaveDBFile()
 	end)
-	self.controls.save.textHeight = 16
 	self.controls.save.enabled = function()
 		return not self.dbFileName or self.unsaved
 	end
 	self.controls.save.tooltipText = "Save this build (Ctrl+S)"
+	-- On the home page these are in the row at the top, elsewhere below the name in the side bar
+	for index, name in ipairs({ "save", "saveAs", "updateCharacter" }) do
+		local control = self.controls[name]
+		control.textHeight = 16
+		control.GetPos = function()
+			if self.viewMode == "HOME" then
+				return self.homeTab:GetButtonX(name), self.homeTab:GetLayout().buttonY
+			end
+			local width = control:GetSize()
+			return self:GetNavWidth() + 6 + (index - 1) * (width + 6), 44
+		end
+		control.GetSize = function()
+			if self.viewMode == "HOME" then
+				return self.homeTab:GetButtonWidth(name), 42
+			end
+			return self.controls.updateCharacter:IsShown() and 96 or 147, 26
+		end
+	end
 
 	-- Controls: top of the side bar, with who the character is
-	self.anchorSideBar = new("Control"):Control(nil, { 6, Theme.headerHeight + 10, 0, 0 })
+	self.anchorSideBar = new("Control"):Control(nil, { function() return self:GetNavWidth() + 6 end, 12, 0, 0 })
 	self.controls.buildName = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 0, 296, 26 })
 	self.controls.buildName.Draw = function(control)
 		local x, y = control:GetPos()
@@ -172,7 +190,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	end
 
 	-- Passive points, one labelled counter for each pool
-	self.controls.pointDisplay = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 84, 300, 36 })
+	self.controls.pointDisplay = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 122, 300, 36 })
 	self.controls.pointDisplay.pools = { }
 	function self.controls.pointDisplay.GetHoveredPool(control)
 		if not control:IsShown() then
@@ -222,7 +240,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			SetDrawLayer(nil, 0)
 		end
 	end
-	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 32, 62, 22 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
+	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 68, 62, 22 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
 		self.characterLevelAutoMode = not self.characterLevelAutoMode
 		self.controls.levelScalingButton.label = self.characterLevelAutoMode and "Auto" or "Manual"
 		self.configTab:BuildModList()
@@ -347,7 +365,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 
 	-- Controls: tabs, in the order of the Ctrl+number shortcuts
 	local lastTab = self.controls.back
-	for _, tab in ipairs({
+	for index, tab in ipairs({
 		{ id = "modeHome", mode = "HOME", label = "Home", key = "Ctrl+H", desc = "Your whole character on one page" },
 		{ id = "modeTree", mode = "TREE", label = "Tree", key = "Ctrl+1", desc = "Allocate passives and ascendancy" },
 		{ id = "modeSkills", mode = "SKILLS", label = "Skills", key = "Ctrl+2", desc = "Skill gems and their supports" },
@@ -362,19 +380,19 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", short = "Import", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
 	}) do
 		local function getLabel()
-			return main.screenW < 1400 and tab.short or tab.label
+			return self:GetNavWidth() <= 120 and tab.short or tab.label
 		end
-		local control = new("ButtonControl"):ButtonControl({ "LEFT", lastTab, "RIGHT" }, { 0, 0, 0, Theme.headerHeight }, getLabel, function()
+		local control = new("ButtonControl"):ButtonControl({ "TOPLEFT", lastTab, "BOTTOMLEFT" }, { 0, 4, self.controls.back.width, self.controls.back.height }, getLabel, function()
 			if tab.mode == "IMPORT" then
 				self:OpenImportTab()
 			else
 				self.viewMode = tab.mode
 			end
 		end)
-		control.style = "TAB"
-		control.textHeight = 16
-		control.width = function()
-			return DrawStringWidth(16, "VAR", getLabel()) + self:GetTabPadding() * 2
+		control.style = "NAV"
+		control.navIcon = index - 1
+		if index == 1 then
+			control.y = function() return self:GetNavWidth() > 120 and main.screenH > 760 and 18 or 4 end
 		end
 		control.locked = function() return self.viewMode == tab.mode end
 		control.tooltipFunc = function(tooltip)
@@ -385,16 +403,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.controls[tab.id] = control
 		lastTab = control
 	end
-	self.controls.back.textHeight = 16
-	self.controls.back.x = function()
-		return self:GetPageMargin() - self:GetTabPadding()
-	end
-	self.controls.back.width = function()
-		return DrawStringWidth(16, "VAR", "Builds") + self:GetTabPadding() * 2
-	end
-	self.lastTab = lastTab
 	-- Skills
-	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 128, 300, 14 }, "^7Main Skill:")
+	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 166, 300, 14 }, "^7Main Skill:")
 	self.controls.mainSocketGroup = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillLabel, "BOTTOMLEFT" }, { -2, 4, 300, 20 }, nil, function(index, value)
 		self.mainSocketGroup = index
 		self.modFlag = true
@@ -517,16 +527,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	end)
 	self.controls.statBoxAnchor = new("Control"):Control({ "TOPLEFT", self.controls.mainSkillMinionSkillStatSet, "BOTTOMLEFT", true }, { 0, 2, 0, 0 })
 	self.controls.summary = new("BuildSummaryControl"):BuildSummaryControl({ "TOPLEFT", self.controls.statBoxAnchor, "BOTTOMLEFT" }, { 0, 6, 300, 172 }, self)
-	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 300, 20 }, "What does this DPS count?", function()
+	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 300, 20 }, function()
+		return self.viewMode == "HOME" and "?" or "What does this DPS count?"
+	end, function()
 		damageDetails.Open(self)
 	end)
-	self.controls.damageDetails.textHeight = function()
-		return self.viewMode == "HOME" and 16 or 14
-	end
-	self.controls.damageDetails.style = function()
-		return self.viewMode == "HOME" and "LINK" or nil
-	end
-	self.controls.damageDetails.tooltipText = "^7Charges, buffs and other things that this number takes for granted, and your DPS without each one"
+	self.controls.damageDetails.textHeight = 14
+	self.controls.damageDetails.tooltipText = "^7What this DPS counts: charges, buffs and other things that this number takes for granted, and your DPS without each one"
 	self.controls.damageDetails.shown = function()
 		return self.controls.summary:IsShown()
 	end
@@ -536,7 +543,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		local x, y = control:GetPos()
 		local warnings = self.controls.warnings
 		local warnHeight = warnings:GetProperty("shown") and warnings:GetProperty("height") + 6 or 0
-		return main.screenH - main.mainBarHeight - 4 - y - warnHeight
+		return main.screenH - (main.mainBarHeight > 58 and main.mainBarHeight or 4) - 4 - y - warnHeight
 	end
 	function self.controls.statBox.onClick(hoveredLine)
 		self:SetDisplayStat(hoveredLine, true)
@@ -1370,20 +1377,19 @@ function buildMode:ResetModFlags()
 	self.calcsTab.modFlag = false
 end
 
---- How far the header and the home page stay from the edge of the window
-function buildMode:GetPageMargin()
-	return main.screenW < 1500 and 24 or 40
+--- The width of the menu with the pages. The names go below the pictures where the page needs the room.
+function buildMode:GetNavWidth()
+	return main.screenW >= (self.viewMode == "HOME" and 1500 or 1800) and 196 or 80
 end
 
---- The space on either side of the text of a tab, which gets smaller when the tabs need the room
-function buildMode:GetTabPadding()
-	if self.tabPaddingWidth ~= main.screenW then
-		self.tabPaddingWidth, self.tabPadding = main.screenW, 0
-		local textWidth = self.lastTab:GetPos() + self.lastTab:GetSize() - self.controls.back:GetPos()
-		local count = 13
-		self.tabPadding = m_max(4, m_min(14, m_floor((main.screenW - self:GetPageMargin() - 330 - textWidth) / count / 2)))
-	end
-	return self.tabPadding
+function buildMode:GetNavRowHeight()
+	local isWide = self:GetNavWidth() > 120
+	return m_max(26, m_min(isWide and 40 or 50, m_floor((main.screenH - (isWide and 120 or 106)) / 13) - 4))
+end
+
+--- Where the open page starts, to the right of the menu and the side bar
+function buildMode:GetContentX()
+	return self:GetNavWidth() + (self.viewMode == "HOME" and 0 or Theme.sideBarWidth)
 end
 
 function buildMode:OnFrame(inputEvents)
@@ -1533,8 +1539,12 @@ function buildMode:OnFrame(inputEvents)
 
 	-- Draw contents of current tab
 	local isHome = self.viewMode == "HOME"
-	local sideBarWidth = isHome and 0 or Theme.sideBarWidth
-	local tabTop = Theme.headerHeight
+	local navWidth, sideBarWidth = self:GetNavWidth(), self:GetContentX()
+	-- The tree goes all the way to the top, the other pages leave some space
+	local tabTop = (isHome or self.viewMode == "TREE") and 0 or 10
+	if tabTop > 0 then
+		main:DrawBackground({ x = sideBarWidth, y = 0, width = main.screenW - sideBarWidth, height = tabTop })
+	end
 	local tabViewPort = {
 		x = sideBarWidth,
 		y = tabTop,
@@ -1578,20 +1588,11 @@ function buildMode:OnFrame(inputEvents)
 
 	SetDrawLayer(5)
 
-	if isHome then
-		-- The art goes on behind the header
-		Theme:Set("canvas", 0.92)
-		DrawImage(nil, 0, 0, main.screenW, 24)
-		Theme:Fade(0, 24, main.screenW, 96, "TOP")
-	else
-		-- Draw side bar background
+	Theme:Set("rail")
+	DrawImage(nil, 0, 0, navWidth, main.screenH)
+	if not isHome then
 		Theme:Set("bar")
-		DrawImage(nil, 0, tabTop, sideBarWidth, main.screenH - tabTop)
-		-- Draw header background
-		Theme:Set("canvas")
-		DrawImage(nil, 0, 0, main.screenW, tabTop)
-		Theme:Set("lineSoft")
-		DrawImage(nil, 0, tabTop - 1, main.screenW, 1)
+		DrawImage(nil, navWidth, 0, sideBarWidth - navWidth, main.screenH)
 	end
 
 	local hovered = self.controls.statBox.hoveredLine or self.controls.summary.hoveredLine
