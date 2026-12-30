@@ -195,7 +195,7 @@ function M.DrawGraph(sectionX, sectionY, sectionWidth, sectionHeight, graphData)
 			tooltip:AddLine(ttTextSize, config.yLabel(y))
 
 			-- draw tooltip to the top right of the point on the line
-			local w, h = GetScreenSize()
+			local w, h = main.screenW, main.screenH
 			local lineX = graphX + xPx
 			local _, ttHeight = tooltip:GetSize()
 			local lineY = bottomY - y * graphHeight

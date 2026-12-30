@@ -106,7 +106,7 @@ function main:Init()
 	self.defaultItemAffixQuality = 0.5
 	self.defaultItemQuality = 20
 	self.showTitlebarName = true
-	self.dpiScaleOverridePercent = GetDPIScaleOverridePercent and GetDPIScaleOverridePercent() or 0
+	self.dpiScaleOverridePercent = 0
 	self.showWarnings = true
 	self.slotOnlyTooltips = true
 	self.migrateAugments = true
@@ -392,7 +392,38 @@ function main:Shutdown()
 	self:SaveSettings()
 end
 
+-- The pages are laid out for a window of about this size
+local fitWidth, fitHeight = 1600, 860
+
+-- How much bigger than normal everything should be drawn in a window of this many pixels, in percent
+function main:GetFittingScale(width, height, systemPercent)
+	local percent = m_floor(m_min(width / fitWidth, height / fitHeight) * 4) * 25
+	return m_max(systemPercent, m_min(250, percent))
+end
+
+-- Unless a scale was picked in the options, a large window shows everything bigger instead of leaving it small with empty space around it
+function main:UpdateScale()
+	if not GetScreenScale or not GetScreenSize then
+		return
+	end
+	local width, height = GetScreenSize()
+	local picked = self.dpiScaleOverridePercent
+	if width < 1 or height < 1 or self.scaledWidth == width and self.scaledHeight == height and self.scaledPicked == picked then
+		return
+	end
+	self.scaledWidth, self.scaledHeight, self.scaledPicked = width, height, picked
+	SetDPIScaleOverridePercent(picked)
+	if picked == 0 then
+		local systemPercent = m_floor(GetScreenScale() * 100 + 0.5)
+		local percent = self:GetFittingScale(width, height, systemPercent)
+		if percent > systemPercent then
+			SetDPIScaleOverridePercent(percent)
+		end
+	end
+end
+
 function main:OnFrame()
+	self:UpdateScale()
 	self.screenW, self.screenH = GetVirtualScreenSize()
 
 	if self.screenH > self.screenW then
@@ -716,7 +747,6 @@ function main:LoadSettings(ignoreBuild)
 				end
 				if node.attrib.dpiScaleOverridePercent then
 					self.dpiScaleOverridePercent = tonumber(node.attrib.dpiScaleOverridePercent) or 0
-					SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 				end
 			end
 		end
@@ -1006,7 +1036,7 @@ function main:OpenOptionsPopup(savedState)
 
 	nextRow()
 	controls.dpiScaleOverride = new("DropDownControl"):DropDownControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + defaultLabelPlacementX, currentY, 150, 18 }, {
-		{ label = "Use system default", percent = 0 },
+		{ label = "Fit the window", percent = 0 },
 		{ label = "100%", percent = 100 },
 		{ label = "125%", percent = 125 },
 		{ label = "150%", percent = 150 },
@@ -1016,13 +1046,13 @@ function main:OpenOptionsPopup(savedState)
 		{ label = "250%", percent = 250 },
 	}, function(index, value)
 		self.dpiScaleOverridePercent = value.percent
-		SetDPIScaleOverridePercent(value.percent)
+		self:UpdateScale()
 		self.screenW, self.screenH = GetVirtualScreenSize() -- refresh screen size immediately
 		self:ClosePopup()
 		self:OpenOptionsPopup(savedState)
 	end)
-	controls.dpiScaleOverrideLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.dpiScaleOverride, "LEFT" }, { defaultLabelSpacingPx, 0, 0, 16 }, "^7UI scaling override:")
-	controls.dpiScaleOverride.tooltipText = "Overrides Windows DPI scaling inside Path of Building.\nChoose a percentage between 100% and 250% or revert to the system default."
+	controls.dpiScaleOverrideLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.dpiScaleOverride, "LEFT" }, { defaultLabelSpacingPx, 0, 0, 16 }, "^7Size of everything:")
+	controls.dpiScaleOverride.tooltipText = "^7Fit the window makes text, pictures and buttons bigger in a large window.\nPick a percentage to always use that size."
 	controls.dpiScaleOverride:SelByValue(self.dpiScaleOverridePercent, "percent")
 
 	nextRow()
@@ -1260,7 +1290,6 @@ function main:OpenOptionsPopup(savedState)
 		if not launch.devMode then
 			main:SetManifestBranch(self.betaTest and "beta" or "master")
 		end
-		SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 		main:ClosePopup()
 		main:SaveSettings()
 	end)
@@ -1294,7 +1323,6 @@ function main:OpenOptionsPopup(savedState)
 		self.showAllItemAffixes = savedState.showAllItemAffixes
 		self.disableScrollControlInteraction = savedState.disableScrollControlInteraction
 		self.dpiScaleOverridePercent = savedState.dpiScaleOverridePercent
-		SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 		main:ClosePopup()
 	end)
 

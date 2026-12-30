@@ -107,7 +107,7 @@ function ItemArt.DrawPortrait(asset, face, x, y, size)
 	if not asset or not asset.found or not face then
 		return false
 	end
-	local left, top, right, bottom = (face[1] - 34) / 300, (face[2] - 30) / 300, (face[1] + 34) / 300, (face[2] + 38) / 300
+	local left, top, right, bottom = (face[1] - 44) / 300, (face[2] - 24) / 300, (face[1] + 44) / 300, (face[2] + 64) / 300
 	SetDrawColor(1, 1, 1)
 	if asset[2] then
 		local width, height = asset[3] - asset[1], asset[4] - asset[2]

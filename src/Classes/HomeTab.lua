@@ -289,6 +289,11 @@ function HomeTabClass:GetNotables()
 	return notables, ascendancy
 end
 
+local function getGemName(gem)
+	local grantedEffect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+	return gem.nameSpec and gem.nameSpec ~= "" and gem.nameSpec or grantedEffect and grantedEffect.name or ""
+end
+
 --- What the skill cards show: the item a skill comes from, its skills and its supports
 function HomeTabClass:GetSkillCards()
 	local cards = { }
@@ -319,24 +324,43 @@ function HomeTabClass:GetSkillCards()
 			t_insert(cards, card)
 		end
 	end
-	-- The main skill comes first
-	for index, card in ipairs(cards) do
-		if card.isMain then
-			t_insert(cards, 1, table.remove(cards, index))
-			break
+	-- A skill that an item gives, but that is also there with its supports, is only listed once. The same goes for what isn't a gem at all.
+	local supported = { }
+	for _, card in ipairs(cards) do
+		if card.skills[1] and card.supports[1] then
+			supported[getGemName(card.skills[1])] = true
 		end
 	end
-	return cards
+	-- The main skill comes first, then the ones that use it, and those with next to no supports are last
+	local main, using, others, small = { }, { }, { }, { }
+	local mainName
+	for _, card in ipairs(cards) do
+		if card.isMain and card.skills[1] then
+			mainName = getGemName(card.skills[#card.skills])
+		end
+	end
+	for _, card in ipairs(cards) do
+		if card.isMain then
+			t_insert(main, card)
+		elseif card.skills[2] and getGemName(card.skills[2]) == mainName then
+			t_insert(using, card)
+		elseif card.supports[2] then
+			t_insert(others, card)
+		elseif card.supports[1] or card.skills[1] and card.group.source ~= "Thorns" and not supported[getGemName(card.skills[1])] then
+			t_insert(small, card)
+		end
+	end
+	for _, list in ipairs({ using, others, small }) do
+		for _, card in ipairs(list) do
+			t_insert(main, card)
+		end
+	end
+	return main
 end
 
 --- Shows a message in the header for a while
 function HomeTabClass:ShowNotice(text)
 	self.notice, self.noticeEnd = text, GetTime() + 20000
-end
-
-local function getGemName(gem)
-	local grantedEffect = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
-	return gem.nameSpec and gem.nameSpec ~= "" and gem.nameSpec or grantedEffect and grantedEffect.name or ""
 end
 
 function HomeTabClass:OpenItems(slot)
@@ -573,7 +597,7 @@ function HomeTabClass:DrawSkillRow(card, y, width, height)
 		Theme:CutCorners(0, middle - 15, iconSize, iconSize, hovered and "raised" or "panel", 8)
 	end
 
-	-- From the right: the level, the weapon set, then the supports
+	-- From the right: the level, then the supports
 	local right = width
 	if hovered and skill and not card.isMain and not card.isOff then
 		-- The star takes the place of the level
@@ -588,10 +612,6 @@ function HomeTabClass:DrawSkillRow(card, y, width, height)
 		DrawString(right, middle - 7, "RIGHT_X", 14, "VAR", Theme.mutedCode .. skill.level)
 	end
 	right = right - 26
-	if card.set then
-		DrawString(right, middle - 7, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "Set " .. card.set)
-		right = right - DrawStringWidth(14, "VAR", "Set " .. card.set) - 8
-	end
 	local gemSize = 26
 	local supportsLeft = right - #card.supports * (gemSize + 2)
 	for index, gem in ipairs(card.supports) do
@@ -603,29 +623,16 @@ function HomeTabClass:DrawSkillRow(card, y, width, height)
 		drawGem(gem, x, middle - m_floor(gemSize / 2), gemSize)
 	end
 	right = supportsLeft - 6
-	-- The item that a skill comes with
-	if card.item then
-		local slot = card.group.slot and self.build.itemsTab.slots[card.group.slot]
-		right = right - gemSize - 2
-		self:AddCell(right, y, gemSize + 2, height, { tooltipFunc = function(tooltip)
-			self.build.itemsTab:AddItemTooltip(tooltip, card.item, slot)
-		end, onClick = function()
-			self:OpenItems(slot)
-		end })
-		itemArt.DrawItem(card.item, right, middle - m_floor(gemSize / 2), gemSize, gemSize)
-		right = right - 4
-	end
-
 	local textX = iconSize + 12
 	local name = skill and getGemName(skill) or card.title or card.supports[1] and "No skill gem" or ""
 	local color = card.isOff and Theme.disabledCode or "^7"
 	DrawString(textX, middle - 8, "LEFT", 16, "VAR", color .. fit(name, 16, "VAR", right - textX))
-	-- What a triggering or meta skill uses
-	if card.skills[2] then
-		local other = "with " .. getGemName(card.skills[2])
-		local otherX = textX + DrawStringWidth(16, "VAR", name) + 8
-		if otherX + DrawStringWidth(14, "VAR", other) <= right then
-			DrawString(otherX, middle - 7, "LEFT", 14, "VAR", Theme.mutedCode .. other)
+	-- What a triggering or meta skill uses, and the weapon set it needs
+	local extra = card.skills[2] and "with " .. getGemName(card.skills[2]) or card.set and "weapon set " .. card.set
+	if extra then
+		local extraX = textX + DrawStringWidth(16, "VAR", name) + 8
+		if extraX + DrawStringWidth(14, "VAR", extra) <= right then
+			DrawString(extraX, middle - 7, "LEFT", 14, "VAR", Theme.mutedCode .. extra)
 		end
 	end
 end
@@ -731,11 +738,12 @@ function HomeTabClass:DrawPassives(x, y, width, height, notables, ascendancy)
 	end
 	local areaWidth, areaHeight = width - cardPadding * 2, height - 50 - 14
 	local size, perRow, rows = 44, 1, 1
+	local wanted = m_min(8, m_floor((areaWidth + 4) / 38))
 	repeat
 		size = size - 2
 		perRow = m_floor((areaWidth + 4) / (size + 4))
 		rows = m_floor((areaHeight + 4) / (size + 4))
-	until perRow * rows >= #nodes or size <= 30
+	until perRow * rows >= #nodes and perRow >= wanted or size <= 30
 	local step = m_floor((areaWidth - size) / m_max(1, perRow - 1))
 	local room = perRow * rows
 	for index, node in ipairs(nodes) do
@@ -870,12 +878,13 @@ function HomeTabClass:Draw(viewPort, inputEvents)
 	if clicked and hovered and hovered.onClick then
 		hovered.onClick()
 	elseif hovered and hovered.tooltipFunc and not main.popups[1] then
-		SetDrawLayer(nil, 100)
+		-- Above the numbers and buttons, which the build draws in layer 5
+		SetDrawLayer(6, 100)
 		self.tooltip:Clear()
 		self.tooltip.maxWidth = nil
 		hovered.tooltipFunc(self.tooltip)
 		self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)
-		SetDrawLayer(nil, 0)
+		SetDrawLayer(0, 0)
 	end
 end
 
