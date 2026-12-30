@@ -19,13 +19,13 @@ UniqueJewels.list = {
 	{ name = "Flesh Crucible", base = "Diamond", downsides = true, note = "Gives a keystone, at the price of less of something" },
 	{ name = "From Nothing", base = "Diamond", options = "keystone", note = "Lets you take passives around a keystone without a path. Shows which keystone is best." },
 	{ name = "Heart of the Well", base = "Diamond", own = true, note = "Has four modifiers that no other jewel can have" },
-	{ name = "Heroic Tragedy", base = "Timeless Jewel", options = "version", note = "Changes the passives around its socket. Shows which name has the best keystone." },
+	{ name = "Heroic Tragedy", base = "Timeless Jewel", options = "number", note = "Changes the passives around its socket by the number on it. Shows which numbers are best for you." },
 	{ name = "Megalomaniac", base = "Diamond", own = true, note = "Gives notable passives from anywhere on the tree" },
 	{ name = "Pale Sovereign's Demand", base = "Diamond", own = true, note = "Grants affinities" },
 	{ name = "Prism of Belief", base = "Diamond", note = "Gives levels to one skill. Looks for the skills that raise your numbers." },
 	{ name = "Split Personality", base = "Ruby", options = "class", note = "Lets you take passives from another class's start. Shows which class is best." },
 	{ name = "The Adorned", base = "Diamond", note = "Makes your corrupted magic jewels stronger. Only helps if you have some." },
-	{ name = "Undying Hate", base = "Timeless Jewel", options = "version", note = "Changes the passives around its socket. Shows which name has the best keystone." },
+	{ name = "Undying Hate", base = "Timeless Jewel", options = "number", note = "Changes the passives around its socket by the number on it. Shows which numbers are best for you." },
 	{ name = "Voices", base = "Sapphire", options = "version", note = "Gives you more jewel sockets" },
 }
 
@@ -159,6 +159,10 @@ function UniqueJewels.GetOptions(name)
 					entry = entry,
 					-- Jewels with more sockets have the same stat with a higher number
 					value = name == "Voices" and { min = tonumber(key), max = tonumber(key) } or nil,
+					-- The same jewel with a number of choice
+					makeRaw = jewel.options == "number" and function(seed)
+						return "Rarity: UNIQUE\n" .. name .. "\nTimeless Jewel\nRadius: Very Large\nImplicits: 0\n" .. line:gsub("%(%d+%-%d+%)", seed) .. commonLines[name]
+					end or nil,
 					raw = "Rarity: UNIQUE\n" .. name .. "\n" .. jewel.base .. "\n" .. (radii[name] and "Radius: " .. radii[name] .. "\n" or "") .. "Implicits: 0\n"
 						.. line:gsub("%((%d+)%-%d+%)", "%1") .. (commonLines[name] or ""),
 				})

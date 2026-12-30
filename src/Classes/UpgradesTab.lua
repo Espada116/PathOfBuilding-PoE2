@@ -114,18 +114,32 @@ function UpgradesTabClass:UpgradesTab(build)
 	controls.searchAll.enabled = function()
 		return search.league ~= nil
 	end
+	local function isTimeless()
+		local unique = self.row and search:GetUnique(self.row)
+		return unique ~= nil and unique.options == "number"
+	end
 	controls.advanced = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin, 16, 130, 22 }, "Advanced search", function()
+		if isTimeless() then
+			self.build.treeTab:FindTimelessJewel()
+			return
+		end
 		search:Stop()
 		self.build.itemsTab.tradeQuery:PriceItem()
 	end)
 	controls.advanced.textHeight = 14
-	controls.advanced.tooltipText = "^7The full trade window: your own stat weights, required and unwanted stats, searches you paste from the trade site, and unique jewels such as Megalomaniac"
+	controls.advanced.tooltipText = function()
+		if isTimeless() then
+			return "^7The full timeless jewel finder: pick the passives you want and what each is worth, for any socket on the tree"
+		end
+		return "^7The full trade window: your own stat weights, required and unwanted stats, searches you paste from the trade site, and unique jewels such as Megalomaniac"
+	end
 
 	-- The picked slot
 	local resultsX = margin + listWidth + 14
 	controls.find = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { resultsX + padding, bodyTop + 58, 150, 24 }, function()
 		if search:IsRanking(self.row) then
-			return "Show best " .. search:GetUnique(self.row).options
+			local options = search:GetUnique(self.row).options
+			return "Show best " .. (options == "number" and "numbers" or options)
 		elseif self.row.option then
 			return search:IsSignedIn() and "Search again" or "Search in browser"
 		end
@@ -252,14 +266,20 @@ function UpgradesTabClass:UpgradesTab(build)
 			return self:GetResultY(index) + 18
 		end
 		prices.textHeight = 14
-		prices.tooltipText = "^7The cheapest copies of this version on the trade site"
+		prices.tooltipText = function()
+			local option = getOption()
+			if option and option.seeds then
+				return "^7A single number is seldom for sale, so this looks for this one and the next best ones together"
+			end
+			return "^7The cheapest copies " .. (option and option.isAny and "" or "of this version ") .. "on the trade site"
+		end
 		prices.enabled = function()
 			return search.league ~= nil
 		end
 		prices.shown = function()
 			local option = getOption()
 			local y = self:GetResultY(index)
-			return option and option.entry ~= nil and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
+			return option and (option.entry ~= nil or option.isAny) and option.order > -math.huge and y >= bodyTop + titleHeight - 14 and y + optionHeight <= self.height - margin + 14
 		end
 		controls["prices" .. index] = prices
 	end
@@ -338,6 +358,30 @@ function UpgradesTabClass:SetKind(kind)
 	end
 end
 
+--- Opens this page on a jewel socket to look for timeless jewels
+---@return boolean hasSocket
+function UpgradesTabClass:ShowTimeless()
+	local function getName(name)
+		local unique = uniqueJewels.Get(name)
+		return unique and unique.base == "Timeless Jewel" and name
+	end
+	-- Only one can be worn, so the socket that has one comes first
+	local picked, name, worn
+	for _, row in ipairs(self.search:GetRows()) do
+		local wornName = getName(uniqueJewels.GetName(row.item))
+		if row.slot.nodeId and not worn and (wornName or not picked or row == self.row) then
+			picked, name, worn = row, getName(row.kind) or wornName or "Heroic Tragedy", wornName
+		end
+	end
+	if not picked then
+		return false
+	end
+	self.row = picked
+	self:SetKind(name)
+	self.build.viewMode = "UPGRADES"
+	return true
+end
+
 --- What tells copies of a unique jewel apart
 local function getModLines(item)
 	local lines = { }
@@ -402,19 +446,43 @@ local function describeTotals(gain)
 	return text
 end
 
+--- The version at the top of the list, if there are numbers for it
+local function getBestOption(row)
+	for _, option in ipairs(row.options or { }) do
+		if option.gain or not option.isAny then
+			return option.gain and option
+		end
+	end
+end
+
 --- How the versions of a jewel were compared
 function UpgradesTabClass:GetOptionsNote(row)
 	local unique = self.search:GetUnique(row)
 	if not row.option and row.optionsRevision ~= self.build.outputRevision then
 		return "Your build changed since this list was made. Press the button below to make it again."
+	elseif row.option and row.option.seeds then
+		return "Copies with this number or the next best ones, each tried with its own number."
 	elseif row.option then
-		return "The cheapest copies" .. (row.option.nodes and unique.base ~= "Timeless Jewel" and ". Gains include taking the passives from the list." or ".")
+		return "The cheapest copies" .. (row.option.nodes and ". Gains include taking the passives from the list." or ".")
 	elseif unique.name == "Voices" then
 		return "More sockets are better. What you gain depends on the jewels you put in."
-	elseif unique.base == "Timeless Jewel" then
-		return "Ranked by keystone. What the number on a copy does isn't known to this app, so it can't rank numbers."
+	elseif unique.options == "number" then
+		local info = row.optionsInfo
+		if not info or not info.notables[1] then
+			return "You have no notable passives around this socket, so a number on this jewel would change nothing for you."
+		end
+		local leader = info.leader
+		if leader and not leader.isTaken and leader.gain.score >= 0.1 then
+			return s_format("With the name %s on it, the keystone around this socket would add %s if you take it.", leader.option.key, StripEscapes(describeGain(leader.gain)))
+		end
+		return s_format("Tried numbers %d to %d on the %s you have around this socket.", info.seedMin, info.seedMax, info.notables[2] and #info.notables .. " notable passives" or "notable passive")
 	end
 	return s_format("Gains are with the best %d passives each one opens up, compared to what you have now.", unique.name == "Split Personality" and jewelOptions.startPoints or jewelOptions.points)
+end
+
+--- Whether the note is part of the list, where there's room for it at the top
+function UpgradesTabClass:HasNoteInList(row)
+	return self.search:GetUnique(row).options == "number" and row.options ~= nil and row.optionsRevision == self.build.outputRevision
 end
 
 --- What the search is doing
@@ -428,7 +496,7 @@ function UpgradesTabClass:GetStatus()
 		return Theme.badCode .. "Couldn't get the list of leagues from the trade site."
 	elseif not self:IsBusy() and self:HasNoDamage() then
 		return Theme.badCode .. "Your main skill does no damage by itself, so only hit pool counts. Pick another main skill at the top left."
-	elseif not self:IsBusy() and self.row and search:GetUnique(self.row) and search:GetUnique(self.row).options and (self.row.options or self.row.option) then
+	elseif not self:IsBusy() and self.row and search:GetUnique(self.row) and search:GetUnique(self.row).options and (self.row.options or self.row.option) and (self.row.option or not self:HasNoteInList(self.row)) then
 		return "^7" .. self:GetOptionsNote(self.row)
 	elseif not self:IsBusy() and self.row and self.row.byPrice and self.row.results then
 		return "^7Found none with modifiers that raise your DPS or hit pool, so these are the cheapest ones."
@@ -477,8 +545,9 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 			tag = Theme.mutedCode .. "Next up"
 		elseif row.state == "FAILED" then
 			tag = Theme.badCode .. "Didn't work"
-		elseif row.options and row.options[1] and row.options[1].gain and row.options[1].reachable ~= false and not row.results then
-			tag = row.options[1].gain.score >= 0.1 and describeGain(row.options[1].gain) or Theme.mutedCode .. "Nothing better"
+		elseif getBestOption(row) and not row.results then
+			local gain = getBestOption(row).gain
+			tag = gain.score >= 0.1 and describeGain(gain) or Theme.mutedCode .. "Nothing better"
 		elseif row.best then
 			tag = describeGain(row.best.gain)
 		elseif row.results then
@@ -499,7 +568,10 @@ end
 function UpgradesTabClass:GetMessage(row)
 	local search = self.search
 	if row == search.current then
-		return self.search:IsRanking(row) and s_format("Trying version %d of %d on your character...", row.optionIndex or 1, #uniqueJewels.GetOptions(row.kind)) or row.state == "WEIGHTS" and "Working out which stats help you most..." or "Searching the trade site..."
+		if self.search:IsRanking(row) and search:GetUnique(row).options == "number" then
+			return s_format("Trying every number on your character... %d%%", ((row.optionIndex or 1) - 1) / (row.optionCount or 1) * 100)
+		end
+		return self.search:IsRanking(row) and s_format("Trying version %d of %d on your character...", row.optionIndex or 1, row.optionCount or 1) or row.state == "WEIGHTS" and "Working out which stats help you most..." or "Searching the trade site..."
 	elseif row.state == "WAITING" then
 		return "This one is in line."
 	elseif row.state == "FAILED" then
@@ -517,9 +589,9 @@ function UpgradesTabClass:GetMessage(row)
 	elseif not row.results then
 		local other = search:GetOtherSocket(row)
 		if other then
-			return "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one."
+			return search:GetOtherSocketNote(row, other)
 		elseif search:IsRanking(row) then
-			return not row.options and "Ranks the versions of this jewel for your build. You can then see prices for each." or nil
+			return not row.options and (search:GetUnique(row).options == "number" and "Tries every number that this jewel can have on your passives around this socket. You can then see what's for sale." or "Ranks the versions of this jewel for your build. You can then see prices for each.") or nil
 		elseif search:GetUnique(row) then
 			return "Finds the copies on sale that are best for your build, and tries each one in this socket."
 		end
@@ -530,6 +602,21 @@ end
 
 --- The passives to take with a version, and what they do
 function UpgradesTabClass:AddOptionTooltip(option)
+	if option.notables then
+		self.tooltip:Clear()
+		if option.isSame then
+			self.tooltip:AddLine(16, "^7This is number " .. option.key .. ". The others listed give the same ones that matter to your numbers.")
+			self.tooltip:AddSeparator(6)
+		end
+		for _, notable in ipairs(option.notables) do
+			self.tooltip:AddLine(16, Theme.mutedCode .. notable.from .. " becomes " .. Theme.giltCode .. notable.to.dn)
+			for _, line in ipairs(notable.to.sd or { }) do
+				self.tooltip:AddLine(14, colorCodes.MAGIC .. line)
+			end
+			self.tooltip:AddSeparator(6)
+		end
+		return
+	end
 	local nodes = { }
 	for node in pairs(option.nodes) do
 		t_insert(nodes, node)
@@ -559,6 +646,10 @@ function UpgradesTabClass:DrawOptions(options, x, y, width)
 	local textWidth = width - padding * 2 - 96 - 20
 	local cursorX, cursorY = GetCursorPos()
 	local areaY = y + titleHeight
+	local note = self:HasNoteInList(self.row) and self:GetOptionsNote(self.row)
+	if note and not options[1] then
+		DrawString(padding, 8, "LEFT", 16, "VAR", "^7" .. note)
+	end
 	for index, option in ipairs(options) do
 		local top = (index - 1) * optionHeight - scroll.offset
 		if top > -optionHeight and top < scroll.height then
@@ -568,17 +659,22 @@ function UpgradesTabClass:DrawOptions(options, x, y, width)
 				self.hoveredItem = { option = option, x = x + padding, y = areaY + top, width = textWidth, height = optionHeight }
 			end
 			local label = colorCodes.UNIQUE .. option.label
-			if self.row.item and self.row.item.title == self.row.kind and self.row.item.raw:find(option.label, 1, true) then
+			local worn = self.row.item
+			local isWorn = worn and worn.title == self.row.kind
+			if isWorn and option.seeds then
+				isWorn = isValueInArray(option.seeds, worn.jewelData and worn.jewelData.conqueredBy and worn.jewelData.conqueredBy.id)
+			elseif isWorn then
+				isWorn = worn.raw:find(option.label, 1, true)
+			end
+			if isWorn then
 				label = label .. Theme.mutedCode .. "  (the one you have)"
 			end
 			DrawString(padding, top + 10, "LEFT", 16, "VAR", label)
 			DrawString(padding, top + 29, "LEFT", 16, "VAR", "^7" .. cutText(option.text or "", 16, textWidth))
 			if option.gain then
-				local line = describeTotals(option.gain)
-				if option.reachable == false then
-					line = line .. Theme.mutedCode .. "   if a keystone were in reach. There's none around this socket."
-				end
-				DrawString(padding, top + 51, "LEFT", 16, "VAR", line)
+				DrawString(padding, top + 51, "LEFT", 16, "VAR", describeTotals(option.gain))
+			elseif option.isAny and note then
+				DrawString(padding, top + 51, "LEFT", 16, "VAR", Theme.mutedCode .. cutText(note, 16, textWidth))
 			end
 		end
 	end
@@ -705,7 +801,7 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	end
 	local hovered = self.hoveredItem
 	if hovered and hovered.option then
-		if hovered.option.nodes and next(hovered.option.nodes) then
+		if hovered.option.notables or hovered.option.nodes and next(hovered.option.nodes) then
 			SetDrawLayer(nil, 100)
 			self:AddOptionTooltip(hovered.option)
 			self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)

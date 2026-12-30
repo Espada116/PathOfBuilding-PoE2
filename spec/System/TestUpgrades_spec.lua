@@ -210,8 +210,9 @@ describe("Upgrades tab", function()
 				search:Search({ row })
 				run()
 				if jewel.options then
-					assert.is_true(#row.options >= 3)
-					search:PickOption(row, row.options[1])
+					-- Without notables around the socket, a timeless jewel's number does nothing
+					assert.is_true(#row.options >= 3 or jewel.options == "number" and #row.options == 0)
+					search:PickOption(row, row.options[1] or { isAny = true })
 					run()
 				end
 				local query = sent[#sent].query
@@ -320,6 +321,135 @@ describe("Upgrades tab", function()
 			search:Search({ row })
 			run()
 			assert.is_true(math.abs(row.options[1].gain.score - best.gain.score) < 0.01)
+		end)
+
+		describe("that are timeless", function()
+			local timelessSocket, notables
+
+			local function timeless(name, seed, conqueror, extra)
+				local line = name == "Heroic Tragedy" and "Remembrancing %d songworthy deeds by the line of %s\nPassives in radius are Conquered by the Kalguur" or "Glorifying the defilement of %d souls in tribute to %s\nPassives in radius are Conquered by the Abyssals"
+				return { item_string = "Rarity: UNIQUE\n" .. name .. "\nTimeless Jewel\nLimited to: 1 Historic\nRadius: Very Large\nImplicits: 0\n" .. line:format(seed, conqueror) .. "\nHistoric" .. (extra or ""), amount = 1, currency = "exalted", priceType = "~b/o", trader = "x", weight = "1", id = tostring(seed) }
+			end
+
+			local function rank(name)
+				row.kind, row.option, row.options = name, nil, nil
+				search:Search({ row })
+				run()
+				return row.options
+			end
+
+			before_each(function()
+				-- With real paths, so that they stay when the tree is rebuilt
+				timelessSocket = build.itemsTab.sockets[60735]
+				build.spec:AllocNode(build.spec.nodes[60735])
+				notables = { }
+				for _, node in pairsSortByKey(build.spec.nodes[60735].nodesInRadius[4]) do
+					if #notables < 4 and node.type == "Notable" and not node.ascendancyName then
+						build.spec:AllocNode(build.spec.nodes[node.id])
+						table.insert(notables, node.id)
+					end
+				end
+				build.spec:BuildAllDependsAndPaths()
+				-- The first time the level follows the passives, the second time the default attack follows the level
+				for _ = 1, 2 do
+					build.buildFlag = true
+					runCallback("OnFrame")
+				end
+				row = getRow(timelessSocket.slotName)
+				assert.is_truthy(row)
+			end)
+
+			it("ranks the numbers by what they turn the character's notables into", function()
+				main.api.authToken = nil
+				local options = rank("Heroic Tragedy")
+				assert.is_true(options[1].isAny)
+				assert.is_true(#options > 20)
+				assert.is_true(#row.optionsInfo.notables >= 4)
+				for index = 3, #options do
+					assert.is_true(options[index - 1].gain.score >= options[index].gain.score)
+				end
+				assert.is_true(options[2].gain.score > 0)
+				-- All numbers of a line do the same
+				for _, seed in ipairs(options[2].seeds) do
+					local item = new("Item"):Item(timeless("Heroic Tragedy", seed, "Olroth").item_string)
+					local calcFunc, base = search:GetCalculator(row)
+					assert.is_true(math.abs(search:GetGain(row, item, calcFunc, base).score - options[2].gain.score) < 0.01)
+				end
+				build.upgradesTab.row = row
+				runCallback("OnFrame")
+				build.upgradesTab:AddOptionTooltip(options[2])
+			end)
+
+			it("counts the same as when the jewel is really in the socket, and when it's taken out", function()
+				for _, offer in ipairs({ timeless("Heroic Tragedy", 5998, "Medved"), timeless("Undying Hate", 15340, "Amanamu", "\nOne Conquered Notable Passive Skill becomes Twisted Steel") }) do
+					local calcFunc, base = search:GetCalculator(row)
+					local before = search:GetGain(row, new("Item"):Item(offer.item_string), calcFunc, base)
+					search:TryOn(row, offer)
+					runCallback("OnFrame")
+					local _, output = build.calcsTab:GetMiscCalculator()
+					assert.is_true(math.abs(before.newDPS - data.powerStatList.GetFromOutput(output, { stat = "FullDPS" }, true)) < 0.01)
+					-- The comparison is still with the empty socket
+					local _, worn = search:GetCalculator(row)
+					assert.are.equal(base.TotalEHP, worn.TotalEHP)
+					assert.are.equal(base.CombinedDPS, worn.CombinedDPS)
+					assert.are.equal(base.Life, worn.Life)
+					assert.are.equal(base.Mana, worn.Mana)
+					local after = search:Measure(worn, output)
+					assert.is_true(math.abs(after.pool - before.pool) < 0.01)
+					search:PutBack(row)
+					runCallback("OnFrame")
+				end
+			end)
+
+			it("looks for the picked number and the next best ones, of any name", function()
+				local options = rank("Undying Hate")
+				requests.FetchResults = function(_, _, _, callback)
+					callback({ timeless("Undying Hate", options[2].seeds[1], "Kurgal"), timeless("Undying Hate", options[#options].seeds[1], "Ulaman") })
+				end
+				search:PickOption(row, options[2])
+				run()
+				local group = sent[#sent].query.stats[1]
+				assert.are.equal("count", group.type)
+				assert.are.equal(1, group.value.min)
+				assert.is_true(#group.filters <= 24 and #group.filters >= 20)
+				local ids = { }
+				for index = 1, 5 do
+					ids[group.filters[index].id] = true
+					assert.are.same({ min = options[2].seeds[1], max = options[2].seeds[1] }, group.filters[index].value)
+				end
+				for index = 24, 28 do
+					assert.is_true(ids["explicit.stat_3418580811|" .. index])
+				end
+				local found = search:GetBetter(row, "GAIN")
+				assert.are.equal(2, #found)
+				if not row.optionsInfo.leader then
+					assert.is_true(math.abs(found[1].gain.score - options[2].gain.score) < 0.01)
+				end
+				search:PickOption(row, options[1])
+				run()
+				assert.are.equal(0, #sent[#sent].query.stats[1].filters)
+			end)
+
+			it("opens from the button on the tree", function()
+				build.viewMode = "TREE"
+				build.treeTab.controls.findTimelessJewel.onClick()
+				assert.are.equal("UPGRADES", build.viewMode)
+				assert.are.equal("Heroic Tragedy", build.upgradesTab.row.kind)
+				runCallback("OnFrame")
+				build.upgradesTab.controls.advanced.onClick()
+				assert.is_truthy(main.popups[1].controls.searchButton)
+				main:ClosePopup()
+			end)
+
+			it("doesn't offer a second one for another socket", function()
+				search:TryOn(row, timeless("Heroic Tragedy", 5998, "Medved"))
+				build.spec.allocNodes[socket.nodeId] = build.spec.nodes[socket.nodeId]
+				local other = getRow(socket.slotName)
+				if other ~= row then
+					other.kind = "Undying Hate"
+					assert.are.equal(row, search:GetOtherSocket(other))
+				end
+			end)
 		end)
 
 		it("only counts passives that connect to the other class for Split Personality", function()

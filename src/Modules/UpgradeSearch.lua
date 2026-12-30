@@ -7,6 +7,7 @@
 local ipairs = ipairs
 local pairs = pairs
 local m_huge = math.huge
+local s_format = string.format
 local t_insert = table.insert
 local t_remove = table.remove
 local t_sort = table.sort
@@ -20,6 +21,8 @@ local jewelOptions = LoadModule("Modules/JewelOptions")
 local realm = "poe2"
 -- Items looked at for each search
 local itemsPerSearch = 20
+-- The trade site refuses searches with many more stats than this
+local maxNumberFilters = 24
 
 ---@class UpgradeSearch
 local UpgradeSearch = { }
@@ -128,17 +131,25 @@ function UpgradeSearch:IsRanking(row)
 	return unique ~= nil and unique.options ~= nil and not row.option
 end
 
---- Another socket that already has the unique jewel that a row looks for. All of these can only be worn once.
+--- Another socket that already has the unique jewel that a row looks for. All of these can only be worn once,
+--- and of the timeless jewels only one at all.
 ---@return table? row
 function UpgradeSearch:GetOtherSocket(row)
-	if not self:GetUnique(row) then
+	local unique = self:GetUnique(row)
+	if not unique then
 		return
 	end
 	for _, other in ipairs(self:GetRows()) do
-		if other ~= row and other.isJewel and uniqueJewels.GetName(other.item) == row.kind then
+		local worn = other ~= row and other.isJewel and uniqueJewels.Get(uniqueJewels.GetName(other.item))
+		if worn and (worn == unique or worn.base == "Timeless Jewel" and unique.base == "Timeless Jewel") then
 			return other
 		end
 	end
+end
+
+function UpgradeSearch:GetOtherSocketNote(row, other)
+	local name = uniqueJewels.GetName(other.item)
+	return s_format("You already have %s in %s, and you can only wear one%s. Pick that socket to find a better one.", name == row.kind and "it" or name, other.label, name == row.kind and "" or " timeless jewel")
 end
 
 --- The league to search in: the character's, unless another one was picked
@@ -309,11 +320,11 @@ function UpgradeSearch:Begin(row)
 	local other = self:GetOtherSocket(row)
 	row.byPrice = false
 	if other then
-		self:Finish(row, "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one.")
+		self:Finish(row, self:GetOtherSocketNote(row, other))
 		return
 	end
 	if self:IsRanking(row) then
-		row.options = nil
+		row.options, row.optionsInfo = nil, nil
 		self.ranking = coroutine.create(function()
 			local calcFunc, base = self:GetCalculator(row)
 			return jewelOptions.Rank(self.build, calcFunc, base, row, unique, uniqueJewels.GetOptions(unique.name), function(base, output)
@@ -324,7 +335,7 @@ function UpgradeSearch:Begin(row)
 	end
 	if row.option then
 		row.byPrice = true
-		self:Send(row, self:GetOptionQuery(unique, row.option), runId)
+		self:Send(row, self:GetOptionQuery(unique, row.option, row.options), runId)
 		return
 	end
 	generator.lastMaxPrice = self.budget
@@ -369,7 +380,7 @@ end
 
 function UpgradeSearch:ContinueRanking()
 	local row = self.current
-	local ok, options = coroutine.resume(self.ranking)
+	local ok, options, info = coroutine.resume(self.ranking)
 	if not ok then
 		self.ranking = nil
 		self:Finish(row, "Couldn't compare the versions of this jewel.")
@@ -378,7 +389,7 @@ function UpgradeSearch:ContinueRanking()
 		end
 	elseif coroutine.status(self.ranking) == "dead" then
 		self.ranking = nil
-		row.options = options
+		row.options, row.optionsInfo = options, info
 		row.optionsRevision = self.build.outputRevision
 		self:Finish(row)
 	end
@@ -393,18 +404,50 @@ function UpgradeSearch:GetNodeScores(row)
 	return self.nodeScores
 end
 
+--- The stats to search for the numbers of a timeless jewel: those of the version, and of the ones listed after it for
+--- as many as fit, because a single number is seldom for sale. Without a keystone around, any name on the jewel will do.
+local function getNumberFilters(unique, option, options)
+	local filters, seeds = { }, { }
+	local entries = option.entries
+	if not entries then
+		entries = { }
+		for _, version in ipairs(uniqueJewels.GetOptions(unique.name)) do
+			t_insert(entries, version.entry)
+		end
+	end
+	for index = isValueInArray(options, option), #options do
+		for _, seed in ipairs(options[index].seeds) do
+			if #filters + #entries > maxNumberFilters then
+				return filters, seeds
+			end
+			t_insert(seeds, seed)
+			for _, entry in ipairs(entries) do
+				t_insert(filters, { id = entry.id, value = { min = seed, max = seed } })
+			end
+		end
+	end
+	return filters, seeds
+end
+
 --- Asks for the cheapest copies of one version of a unique jewel
-function UpgradeSearch:GetOptionQuery(unique, option)
+---@param options table[]? The list that the version is from
+function UpgradeSearch:GetOptionQuery(unique, option, options)
 	local filters = { }
 	if self.budget then
 		filters.trade_filters = { filters = { price = { option = self.currency, max = self.budget } } }
+	end
+	local stats = { type = "and", filters = { } }
+	if option.seeds then
+		stats = { type = "count", filters = getNumberFilters(unique, option, options), value = { min = 1 } }
+	elseif not option.isAny then
+		stats.filters[1] = { id = option.entry.id, value = option.value }
 	end
 	return {
 		name = unique.name,
 		type = unique.base,
 		status = { option = "securable" },
 		filters = next(filters) and filters or nil,
-		stats = { { type = "and", filters = { { id = option.entry.id, value = option.value } } } },
+		stats = { stats },
 	}
 end
 
@@ -498,12 +541,27 @@ local function getPercent(base, output, stat)
 	return (new / old - 1) * 100
 end
 
+--- What the calculator needs to try an item on. A timeless jewel, or taking one out, changes the passives around the socket.
+function UpgradeSearch:GetOverride(row, item, nodes)
+	local override = { repSlotName = row.slotName, repItem = item, addNodes = nodes }
+	if row.slot.nodeId then
+		local addNodes, removeNodes = self.build.spec:GetConquest(row.slot.nodeId, item)
+		if next(addNodes) then
+			for node in pairs(nodes or { }) do
+				addNodes[node] = true
+			end
+			override.addNodes, override.removeNodes = addNodes, removeNodes
+		end
+	end
+	return override
+end
+
 --- The calculator, and what the character has now
 function UpgradeSearch:GetCalculator(row)
 	local calcFunc, base = self.build.calcsTab:GetMiscCalculator()
 	if self:IsTriedOn(row) then
 		-- Keep comparing with the item that the character really wears
-		base = calcFunc({ repSlotName = row.slotName, repItem = self.build.itemsTab.items[row.previousItemId] })
+		base = calcFunc(self:GetOverride(row, self.build.itemsTab.items[row.previousItemId]))
 	end
 	return calcFunc, base
 end
@@ -522,7 +580,7 @@ end
 
 --- What wearing an item in a row's slot would do. With a version of a jewel picked, that includes the passives for it.
 function UpgradeSearch:GetGain(row, item, calcFunc, base)
-	local output = calcFunc({ repSlotName = row.slotName, repItem = item, addNodes = row.option and row.option.nodes })
+	local output = calcFunc(self:GetOverride(row, item, row.option and row.option.nodes))
 	local gain = self:Measure(base, output)
 	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
 		local short = (output["Req" .. attr] or 0) - (output[attr] or 0)
