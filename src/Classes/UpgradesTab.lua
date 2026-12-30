@@ -11,6 +11,7 @@ local t_insert = table.insert
 
 local upgradeSearch = LoadModule("Modules/UpgradeSearch")
 local guideGains = LoadModule("Modules/GuideGains")
+local uniqueJewels = LoadModule("Modules/UniqueJewels")
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
 
 local margin, padding = 16, 12
@@ -121,7 +122,7 @@ function UpgradesTabClass:UpgradesTab(build)
 	-- The picked slot
 	local resultsX = margin + listWidth + 14
 	controls.find = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { resultsX + padding, bodyTop + 58, 150, 24 }, function()
-		return search:IsSignedIn() and "Find upgrades" or "Search in browser"
+		return not search:IsSignedIn() and "Search in browser" or search:GetUnique(self.row) and "Find best copies" or "Find upgrades"
 	end, function()
 		search:Search({ self.row })
 	end)
@@ -133,28 +134,30 @@ function UpgradesTabClass:UpgradesTab(build)
 	controls.find.enabled = function()
 		return search.league ~= nil and self.row.state ~= "WAITING" and self.row ~= search.current
 	end
-	controls.jewelNormal = new("ButtonControl"):ButtonControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 84, 22 }, "Regular", function()
-		self:SetRadius(false)
+	self.kindList = {
+		{ label = "Regular jewels", id = "BASE", note = "Rubies, Emeralds, Sapphires and Diamonds with stats of their own" },
+		{ label = "Time-Lost jewels", id = "RADIUS", note = "Jewels that make the passives around their socket better" },
+	}
+	for _, jewel in ipairs(uniqueJewels.list) do
+		t_insert(self.kindList, { label = colorCodes.UNIQUE .. jewel.name, id = jewel.name, note = jewel.note })
+	end
+	controls.jewelKind = new("DropDownControl"):DropDownControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 210, 22 }, self.kindList, function(_, kind)
+		self:SetKind(kind.id)
 	end)
-	controls.jewelRadius = new("ButtonControl"):ButtonControl({ "LEFT", controls.jewelNormal, "RIGHT" }, { 3, 0, 84, 22 }, "Time-Lost", function()
-		self:SetRadius(true)
-	end)
-	for name, radius in pairs({ jewelNormal = false, jewelRadius = true }) do
-		controls[name].textHeight = 14
-		controls[name].locked = function()
-			return self.row.radius == radius
-		end
-		controls[name].shown = function()
-			return self.row ~= nil and self.row.isJewel
+	controls.jewelKind.shown = function()
+		return self.row ~= nil and self.row.isJewel
+	end
+	controls.jewelKind.tooltipFunc = function(tooltip, mode, _, kind)
+		tooltip:Clear()
+		if mode ~= "OUT" and kind then
+			tooltip:AddLine(16, "^7" .. kind.note)
 		end
 	end
-	controls.jewelNormal.tooltipText = "^7Rubies, Emeralds, Sapphires and Diamonds with stats of their own"
-	controls.jewelRadius.tooltipText = "^7Jewels that make the passives around their socket better"
 	controls.putBack = new("ButtonControl"):ButtonControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 130, 22 }, "Put my item back", function()
 		search:PutBack(self.row)
 	end)
 	controls.putBack.x = function()
-		return self.row.isJewel and 14 + 84 + 3 + 84 + 14 or 14
+		return self.row.isJewel and 14 + 210 + 14 or 14
 	end
 	controls.putBack.textHeight = 14
 	controls.putBack.shown = function()
@@ -175,7 +178,7 @@ function UpgradesTabClass:UpgradesTab(build)
 		end
 		local function isShown()
 			local y = self:GetResultY(index)
-			return getResult() ~= nil and y >= bodyTop + titleHeight - 14 and y + resultHeight <= self.height - margin + 14
+			return getResult() ~= nil and y >= bodyTop + titleHeight - 14 and y + self:GetResultHeight() <= self.height - margin + 14
 		end
 		local buy = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, 0, 96, 24 }, function()
 			local result = getResult()
@@ -258,23 +261,53 @@ end
 function UpgradesTabClass:ForgetResults()
 	self.search:Stop()
 	for _, row in pairs(self.search.rows) do
-		row.state, row.results, row.better, row.best, row.key, row.errMsg = nil, nil, nil, nil, nil, nil
+		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
 	end
 end
 
-function UpgradesTabClass:SetRadius(radius)
+--- Changes what kind of jewel to look for in the picked socket: "BASE", "RADIUS" or the name of a unique
+function UpgradesTabClass:SetKind(kind)
 	local row = self.row
-	if row.radius ~= radius then
+	if row.kind ~= kind then
 		if row == self.search.current then
 			self.search:Stop()
 		end
-		row.radius = radius
-		row.state, row.results, row.better, row.best, row.key, row.errMsg = nil, nil, nil, nil, nil, nil
+		row.kind = kind
+		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+		self.controls.resultScroll:SetOffset(0)
 	end
 end
 
+--- What tells copies of a unique jewel apart
+local function getModLines(item)
+	local lines = { }
+	for _, list in ipairs({ item.enchantModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, modLine in ipairs(list) do
+			local line = itemLib.formatModLine(modLine)
+			if line and #lines < 6 then
+				t_insert(lines, colorCodes.MAGIC .. StripEscapes(line):gsub("\n", " "))
+			end
+		end
+	end
+	return lines
+end
+
+--- Copies of a unique all have the same name, so their modifiers are listed instead
+function UpgradesTabClass:GetResultHeight()
+	local row = self.row
+	if not row or not row.better or not self.search:GetUnique(row) then
+		return resultHeight
+	end
+	local count = 1
+	for _, result in ipairs(row.better) do
+		result.lines = result.lines or getModLines(result.item)
+		count = m_max(count, #result.lines)
+	end
+	return resultHeight + (count - 1) * 18
+end
+
 function UpgradesTabClass:GetResultY(index)
-	return bodyTop + titleHeight + (index - 1) * resultHeight - self.controls.resultScroll.offset
+	return bodyTop + titleHeight + (index - 1) * self:GetResultHeight() - self.controls.resultScroll.offset
 end
 
 local function cutText(text, size, width)
@@ -286,7 +319,7 @@ end
 
 local function describeGain(gain)
 	local text = guideGains.Describe(gain)
-	return text and gainCode .. text or Theme.mutedCode .. "no change"
+	return text and (gain.score >= 0 and gainCode or Theme.badCode) .. text or Theme.mutedCode .. "no change"
 end
 
 --- What the search is doing
@@ -300,6 +333,8 @@ function UpgradesTabClass:GetStatus()
 		return Theme.badCode .. "Couldn't get the list of leagues from the trade site."
 	elseif not self:IsBusy() and self:HasNoDamage() then
 		return Theme.badCode .. "Your main skill does no damage by itself, so only hit pool counts. Pick another main skill at the top left."
+	elseif not self:IsBusy() and self.row and self.row.byPrice and self.row.results then
+		return "^7Found none with modifiers that raise your DPS or hit pool, so these are the cheapest ones."
 	elseif not self:IsBusy() then
 		return Theme.mutedCode .. "Or pick one slot below."
 	end
@@ -377,6 +412,12 @@ function UpgradesTabClass:GetMessage(row)
 	elseif row.results and not row.better[1] then
 		return s_format("None of the %d best matches beats what you have.%s", #row.results, search.budget and " Try to pay a bit more." or "")
 	elseif not row.results then
+		local other = search:GetOtherSocket(row)
+		if other then
+			return "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one."
+		elseif search:GetUnique(row) then
+			return "Finds the copies on sale that are best for your build, and tries each one in this socket."
+		end
 		return row.isJewel and "Finds jewels with the stats that help you most, and tries each one in this socket."
 			or "Finds items with the stats that help you most, and tries each one on your character."
 	end
@@ -395,6 +436,8 @@ function UpgradesTabClass:DrawResults(viewPort)
 		return
 	end
 	local better = self.search:GetBetter(row, self.controls.sort:GetSelValueByKey("id"))
+	local unique = self.search:GetUnique(row)
+	local resultHeight = self:GetResultHeight()
 	scroll:SetContentDimension(#better * resultHeight, scroll.height)
 	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. row.label)
 	local worn = self.search:IsTriedOn(row) and "Trying on: " or "You have: "
@@ -417,13 +460,19 @@ function UpgradesTabClass:DrawResults(viewPort)
 		local textWidth = width - padding * 2 - 72 - 96 - 6 - 20
 		local price = result.amount and result.amount .. " " .. result.currency or "no price"
 		local priceWidth = DrawStringWidth(16, "VAR", price) + 14
-		DrawString(padding, top + 10, "LEFT", 16, "VAR", colorCodes[result.item.rarity] .. cutText(result.item.name, 16, textWidth - priceWidth))
+		if unique then
+			for lineIndex, line in ipairs(result.lines) do
+				DrawString(padding, top + 10 + (lineIndex - 1) * 18, "LEFT", 16, "VAR", cutText(line, 16, lineIndex == 1 and textWidth - priceWidth or textWidth))
+			end
+		else
+			DrawString(padding, top + 10, "LEFT", 16, "VAR", colorCodes[result.item.rarity] .. cutText(result.item.name, 16, textWidth - priceWidth))
+		end
 		DrawString(padding + textWidth, top + 10, "RIGHT_X", 16, "VAR", colorCodes.CURRENCY .. price)
 		local line = describeGain(result.gain)
 		if result.gain.short then
 			line = line .. "   " .. Theme.badCode .. "needs " .. table.concat(result.gain.short, ", ")
 		end
-		DrawString(padding, top + 33, "LEFT", 16, "VAR", line)
+		DrawString(padding, top + resultHeight - 29, "LEFT", 16, "VAR", line)
 		if cursorX >= x and cursorX < x + padding + textWidth and cursorY >= areaY and cursorY < areaY + areaHeight and cursorY >= areaY + top and cursorY < areaY + top + resultHeight then
 			self.hoveredItem = { item = result.item, x = x + padding, y = areaY + top, width = textWidth, height = resultHeight }
 		end
@@ -454,6 +503,9 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	if not isValueInArray(rows, self.row) then
 		self.row = rows[1]
 	end
+	if self.row and self.row.isJewel then
+		controls.jewelKind:SelByValue(self.row.kind, "id")
+	end
 
 	local clicked = false
 	self:ProcessControlsInput(inputEvents, viewPort)
@@ -482,7 +534,7 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	self:DrawResults(viewPort)
 	self:DrawControls(viewPort)
 
-	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped then
+	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped or controls.jewelKind.dropped then
 		return
 	end
 	local hovered = self.hoveredItem

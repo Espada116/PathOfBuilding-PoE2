@@ -106,7 +106,7 @@ end
 ---@param league string
 ---@param query string
 ---@param callback fun(items: table, errMsg: string, query: string)
----@param params table @ params = { callbackQueryId = fun(queryId:string) }
+---@param params table @ params = { callbackQueryId = fun(queryId:string), keepWeight = boolean } With keepWeight a search that finds little is not repeated for lower weights
 function TradeQueryRequestsClass:SearchWithQueryWeightAdjusted(realm, league, query, callback, params)
 	params = params or {}
 	local previousSearchId = nil
@@ -125,10 +125,10 @@ function TradeQueryRequestsClass:SearchWithQueryWeightAdjusted(realm, league, qu
 		if params.callbackQueryId and response and response.id then
 			params.callbackQueryId(response.id)
 		end
-		if errMsg and ((errMsg == "No Matching Results Found" and currentRecursion >= maxRecursion) or errMsg ~= "No Matching Results Found") then
+		if errMsg and ((errMsg == "No Matching Results Found" and (currentRecursion >= maxRecursion or params.keepWeight)) or errMsg ~= "No Matching Results Found") then
 			return resultCallback(nil, errMsg)
 		end
-		if (response.total > self.maxFetchPerSearch and response.total < 10000) or currentRecursion >= maxRecursion then
+		if (response.total > self.maxFetchPerSearch and response.total < 10000) or currentRecursion >= maxRecursion or (params.keepWeight and response.total < 10000) then
 			-- Search not clipped or max recursion reached, fetch results and finalize
 			if previousSearchItems and self.maxFetchPerSearch > response.total then
 				-- Not enough items in the last search, fill results from previous search

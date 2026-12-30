@@ -746,7 +746,8 @@ function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 
 			local output = self.calcContext.calcFunc({ repSlotName = self.calcContext.slot.slotName, repItem = self.calcContext.testItem })
 			local meanStatDiff = TradeQueryGeneratorClass.WeightedRatioOutputs(self.calcContext.baseOutput, output, self.calcContext.options.statWeights) * 1000 - (self.calcContext.baseStatValue or 0)
-			if meanStatDiff > 0.01 then
+			-- A unique can have stats that are bad for the character, which counts too
+			if meanStatDiff > 0.01 or self.calcContext.special.modData and meanStatDiff < -0.01 then
 				t_insert(self.modWeights, { tradeModId = entry.tradeMod.id, weight = meanStatDiff / tradeModValue, meanStatDiff = meanStatDiff })
 			end
 			self.alreadyWeightedMods[entry.tradeMod.id] = true
@@ -781,7 +782,9 @@ function TradeQueryGeneratorClass:GeneratePassiveNodeWeights(nodesToTest)
 		end
 
 		local baseOutput = self.calcContext.baseOutput
-		local output = self.calcContext.calcFunc({ addNodes = { [node] = true } })
+		-- The jewel would take the place of the one in the socket. baseStatValue is about an empty jewel there too.
+		local slot = self.calcContext.slot
+		local output = self.calcContext.calcFunc({ addNodes = { [node] = true }, repSlotName = slot and slot.slotName, repItem = slot and self.calcContext.testItem })
 		local meanStatDiff = TradeQueryGeneratorClass.WeightedRatioOutputs(baseOutput, output, self.calcContext.options.statWeights) * 1000 - (self.calcContext.baseStatValue or 0)
 		if meanStatDiff > 0.01 then
 			t_insert(self.modWeights, { tradeModId = entry.tradeMod.id, weight = meanStatDiff, meanStatDiff = meanStatDiff, invert = false })
@@ -891,6 +894,19 @@ function TradeQueryGeneratorClass:StartQuery(slot, options)
 			itemCategory = "AnyJewel"
 			itemCategoryQueryStr = "jewel"
 		end
+		-- Any other unique, with the stats to look for given by the caller
+		if options.special.modData then
+			special = {
+				queryFilters = {},
+				queryExtra = {
+					name = options.special.itemName,
+					type = options.special.itemType
+				},
+				modData = options.special.modData
+			}
+			itemCategory = "AnyJewel"
+			itemCategoryQueryStr = "jewel"
+		end
 	else
 		itemCategoryQueryStr, itemCategory = tradeHelpers.getTradeCategory(slot.slotName, existingItem)
 		if not itemCategory then
@@ -910,6 +926,10 @@ Stat Tester
 Time-Lost Sapphire
 Radius: Small
 Implicits: 0]]
+	end
+	if special.modData then
+		-- What The Adorned does depends on its name
+		itemRawStr = "Rarity: UNIQUE\n" .. options.special.itemName .. "\n" .. options.special.itemType .. "\nImplicits: 0"
 	end
 	local testItem = new("Item"):Item(itemRawStr)
 
@@ -967,6 +987,10 @@ function TradeQueryGeneratorClass:ExecuteQuery()
 		if self.calcContext.options.includeCorrupted then
 			self:GenerateModWeights(self.modData["Corrupted"])
 		end
+		return
+	end
+	if self.calcContext.special.modData then
+		self:GenerateModWeights(self.calcContext.special.modData)
 		return
 	end
 	if self.calcContext.special.PaleSovereignsDemand then
@@ -1057,7 +1081,8 @@ function TradeQueryGeneratorClass:FinishQuery()
 		stats = {
 			{
 				type = "weight",
-				value = { min = minWeight },
+				-- minWeight = false asks for everything, with the best first
+				value = self.calcContext.options.minWeight ~= false and { min = self.calcContext.options.minWeight or minWeight } or nil,
 				filters = {},
 			},
 			{

@@ -14,6 +14,8 @@ local t_sort = table.sort
 local dkjson = require "dkjson"
 local tradeHelpers = require("Classes.TradeHelpers")
 
+local uniqueJewels = LoadModule("Modules/UniqueJewels")
+
 local realm = "poe2"
 -- Items looked at for each search
 local itemsPerSearch = 20
@@ -77,8 +79,8 @@ function UpgradeSearch:GetRows()
 			self.rows[slot.slotName] = row
 		end
 		row.slot, row.label, row.item = slot, label, item
-		if isJewel and row.radius == nil then
-			row.radius = item ~= nil and item.baseName ~= nil and item.baseName:match("^Time%-Lost") ~= nil
+		if isJewel and not row.kind then
+			row.kind = uniqueJewels.GetName(item) or item and item.baseName and item.baseName:match("^Time%-Lost") and "RADIUS" or "BASE"
 		end
 		t_insert(list, row)
 	end
@@ -109,6 +111,25 @@ function UpgradeSearch:GetRows()
 		add(itemsTab.sockets[nodeId], "Jewel socket " .. index, true)
 	end
 	return list
+end
+
+--- The unique jewel that a row looks for copies of
+---@return table? jewel From UniqueJewels
+function UpgradeSearch:GetUnique(row)
+	return row.kind and uniqueJewels.Get(row.kind)
+end
+
+--- Another socket that already has the unique jewel that a row looks for. All of these can only be worn once.
+---@return table? row
+function UpgradeSearch:GetOtherSocket(row)
+	if not self:GetUnique(row) then
+		return
+	end
+	for _, other in ipairs(self:GetRows()) do
+		if other ~= row and other.isJewel and uniqueJewels.GetName(other.item) == row.kind then
+			return other
+		end
+	end
 end
 
 --- The league to search in: the character's, unless another one was picked
@@ -272,6 +293,13 @@ function UpgradeSearch:Begin(row)
 		self.generator = new("TradeQueryGenerator"):TradeQueryGenerator(self:GetTrade())
 	end
 	local generator = self.generator
+	local unique = self:GetUnique(row)
+	local other = self:GetOtherSocket(row)
+	row.byPrice = false
+	if other then
+		self:Finish(row, "You already have it in " .. other.label .. ", and you can only wear one. Pick that socket to find a better one.")
+		return
+	end
 	generator.lastMaxPrice = self.budget
 	generator.lastMaxPriceTypeIndex = nil
 	-- No use for items that can't be worn yet
@@ -282,7 +310,11 @@ function UpgradeSearch:Begin(row)
 		if runId ~= self.runId then
 			return
 		end
-		if errMsg then
+		if errMsg and unique then
+			-- No copy is better than another, as far as the numbers show
+			self:SendByPrice(row, query, runId)
+			return
+		elseif errMsg then
 			self:Finish(row, "No stat on this slot would raise your numbers. Try another focus above.")
 			return
 		end
@@ -298,14 +330,24 @@ function UpgradeSearch:Begin(row)
 		includeCorrupted = true,
 		includeMirrored = true,
 		includeRunes = false,
-		jewelType = row.isJewel and (row.radius and "Radius" or "Base") or nil,
+		jewelType = row.isJewel and not unique and (row.kind == "RADIUS" and "Radius" or "Base") or nil,
+		special = unique and { itemName = unique.name, itemType = unique.base, modData = uniqueJewels.GetModData(unique.name) },
+		-- The best copies on sale, also if they aren't better than what the character wears
+		minWeight = unique and (not unique.downsides and 0.1),
 	})
 	if not generator.calcContext.co then
 		self:Finish(row, "The trade site can't search for this kind of item by stats.")
 	end
 end
 
-function UpgradeSearch:Send(row, query, runId)
+--- Looks for the cheapest copies of a unique jewel, when none has stats that help
+function UpgradeSearch:SendByPrice(row, query, runId)
+	row.byPrice = true
+	query.stats = { { type = "and", filters = { } } }
+	self:Send(row, query, runId)
+end
+
+function UpgradeSearch:Send(row, query, runId, swapped)
 	local trade = self:GetTrade()
 	local requests = trade.tradeQueryRequests
 	if not self:IsSignedIn() then
@@ -319,12 +361,25 @@ function UpgradeSearch:Send(row, query, runId)
 	end
 	row.state = "SEARCHING"
 	requests.maxFetchPerSearch = itemsPerSearch
-	requests:SearchWithQueryWeightAdjusted(realm, self.league, dkjson.encode({ query = query, sort = { ["statgroup.0"] = "desc" } }), function(items, errMsg, finalQuery)
+	local queryText = dkjson.encode({ query = query, sort = row.byPrice and { price = "asc" } or { ["statgroup.0"] = "desc" } })
+	local search = row.byPrice and requests.SearchWithQuery or requests.SearchWithQueryWeightAdjusted
+	search(requests, realm, self.league, queryText, function(items, errMsg, finalQuery)
 		if runId ~= self.runId then
 			return
 		end
 		if errMsg then
 			if errMsg:match("No Matching Results") then
+				if row.kind == "Megalomaniac" and not row.byPrice and not swapped then
+					-- The trade site has two stats for each notable, one for enchantments. Without any match it has to be the other.
+					for _, filter in ipairs(query.stats[1].filters) do
+						filter.id = filter.id:gsub("^%a+", { enchant = "explicit", explicit = "enchant" })
+					end
+					self:Send(row, query, runId, true)
+					return
+				elseif self:GetUnique(row) and not row.byPrice then
+					self:SendByPrice(row, query, runId)
+					return
+				end
 				row.results = { }
 				self:Finish(row)
 				return
@@ -339,10 +394,11 @@ function UpgradeSearch:Send(row, query, runId)
 			self:Finish(row, errMsg)
 			return
 		end
-		row.query = finalQuery
+		row.query = finalQuery or queryText
 		row.results = trade:PrepareItems(trade:FilterToSafeItems(items, row.slotName), row.slotName, "Copy Current", "Copy Current")
 		self:Finish(row)
 	end, {
+		keepWeight = row.kind ~= nil and self:GetUnique(row) ~= nil,
 		callbackQueryId = function(queryId)
 			row.url = requests:buildUrl(trade.hostName .. "trade2/search", realm, self.league, queryId)
 		end,
@@ -375,7 +431,7 @@ end
 
 --- Works out the gains of the results again if the build or the focus changed, and sorts them
 ---@param sortBy string "GAIN", "VALUE" or "PRICE"
----@return table[] better The results that beat what the character wears
+---@return table[] better The results that beat what the character wears, or all of them for a unique jewel
 function UpgradeSearch:GetBetter(row, sortBy)
 	if not row.results then
 		return { }
@@ -399,7 +455,7 @@ function UpgradeSearch:GetBetter(row, sortBy)
 		row.better, row.sortedBy, row.sortedRates = { }, sortBy, rates
 		row.noRates = false
 		for _, result in ipairs(row.results) do
-			if result.gain.score >= 0.1 then
+			if result.gain.score >= 0.1 or self:GetUnique(row) then
 				t_insert(row.better, result)
 				result.divines = self:GetDivines(result)
 				row.noRates = row.noRates or not result.divines
@@ -423,7 +479,7 @@ function UpgradeSearch:GetBetter(row, sortBy)
 		end)
 		row.best = nil
 		for _, result in ipairs(row.better) do
-			if not row.best or result.gain.score > row.best.gain.score then
+			if result.gain.score >= 0.1 and (not row.best or result.gain.score > row.best.gain.score) then
 				row.best = result
 			end
 		end

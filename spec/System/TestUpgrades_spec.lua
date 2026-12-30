@@ -160,6 +160,143 @@ describe("Upgrades tab", function()
 		assert.are.equal(0, #search.queue)
 	end)
 
+	describe("for unique jewels", function()
+		local uniqueJewels = LoadModule("Modules/UniqueJewels")
+		local row, socket
+
+		local function copy(name, lines, id, amount)
+			return { item_string = "Rarity: UNIQUE\n" .. name .. "\nDiamond\nLimited to: 1\nImplicits: 0\n" .. lines .. "\nCorrupted", amount = amount, currency = "exalted", priceType = "~b/o", trader = id, weight = "10", id = id }
+		end
+
+		before_each(function()
+			-- A socket on the tree, taken without the path to it
+			for nodeId, slot in pairsSortByKey(build.itemsTab.sockets) do
+				if not socket and build.spec.nodes[nodeId] and not build.spec.nodes[nodeId].expansionJewel then
+					socket = slot
+				end
+			end
+			socket = build.itemsTab.sockets[socket.nodeId]
+			build.spec.allocNodes[socket.nodeId] = build.spec.nodes[socket.nodeId]
+			build.spec.nodes[socket.nodeId].alloc = true
+			row = getRow(socket.slotName)
+		end)
+
+		it("knows the stats of each one", function()
+			for _, jewel in ipairs(uniqueJewels.list) do
+				local mods = uniqueJewels.GetModData(jewel.name)
+				assert.are.equal(jewel.own, mods == nil and true or nil)
+				assert.is_true(jewel.own or #mods >= 2)
+			end
+			local found = { }
+			for _, mod in ipairs(uniqueJewels.GetModData("Flesh Crucible")) do
+				found[mod.tradeMod.text] = mod
+			end
+			assert.are.equal("explicit.stat_3831171903|10", found["Mind Over Matter"].tradeMod.id)
+			assert.are.equal(20, found["#% less Damage"].AnyJewel.max)
+		end)
+
+		it("searches for every one of them by name", function()
+			assert.are.equal("BASE", row.kind)
+			for _, jewel in ipairs(uniqueJewels.list) do
+				row.kind = jewel.name
+				search:Search({ row })
+				run()
+				local query = sent[#sent].query
+				assert.are.equal(jewel.name, query.name)
+				assert.are.equal(jewel.base, query.type)
+				assert.is_nil(query.filters.type_filters)
+				assert.are.equal("DONE", row.state)
+			end
+		end)
+
+		it("finds the best copy, counts the downsides, and shows the worse ones too", function()
+			requests.FetchResults = function(_, _, _, callback)
+				callback({
+					copy("Flesh Crucible", "Zealot's Oath\n20% less Damage", "bad", 1),
+					copy("Flesh Crucible", "Zealot's Oath\n10% less Damage", "less bad", 2),
+				})
+			end
+			row.kind = "Flesh Crucible"
+			search:Search({ row })
+			run()
+			local weights = { }
+			for _, filter in ipairs(sent[1].query.stats[1].filters) do
+				weights[filter.id] = filter.value.weight
+			end
+			assert.is_true(weights["explicit.stat_1274947822"] < 0)
+			assert.is_nil(sent[1].query.stats[1].value)
+			local better = search:GetBetter(row, "GAIN")
+			assert.are.equal(2, #better)
+			assert.are.equal("less bad", better[1].id)
+			assert.is_true(better[1].gain.dps < 0)
+			assert.is_nil(row.best)
+			build.upgradesTab.row = row
+			runCallback("OnFrame")
+			assert.are.equal("Zealot's Oath", StripEscapes(better[1].lines[1]))
+		end)
+
+		it("tries the other stat of notables for Megalomaniac, then the cheapest", function()
+			requests.PerformSearch = function(_, _, _, query, callback)
+				table.insert(sent, (dkjson.decode(query)))
+				callback({ total = 0 }, "No Matching Results Found")
+			end
+			row.kind = "Megalomaniac"
+			search:Search({ row })
+			run()
+			assert.are.equal(3, #sent)
+			assert.is_truthy(sent[1].query.stats[1].filters[1].id:match("^enchant"))
+			assert.is_truthy(sent[2].query.stats[1].filters[1].id:match("^explicit"))
+			assert.are.equal("asc", sent[3].sort.price)
+			assert.is_true(row.byPrice)
+			assert.are.equal(0, #row.results)
+			runCallback("OnFrame")
+		end)
+
+		it("knows that The Adorned helps corrupted magic jewels", function()
+			local other
+			for nodeId, slot in pairsSortByKey(build.itemsTab.sockets) do
+				if slot ~= socket and not other and build.spec.nodes[nodeId] then
+					other = slot
+				end
+			end
+			build.spec.allocNodes[other.nodeId] = build.spec.nodes[other.nodeId]
+			local item = new("Item"):Item("Rarity: MAGIC\nBig Diamond\nDiamond\nImplicits: 0\n100% increased Attack Damage\nCorrupted")
+			build.itemsTab:AddItem(item, true)
+			build.itemsTab:PopulateSlots()
+			other:SetSelItemId(item.id)
+			-- Equipping rebuilds the tree, which drops sockets without a path to them
+			build.spec.allocNodes[socket.nodeId] = build.spec.nodes[socket.nodeId]
+			build.spec.allocNodes[other.nodeId] = build.spec.nodes[other.nodeId]
+			build.calcsTab:BuildOutput()
+			row.kind = "The Adorned"
+			search:Search({ row })
+			run()
+			assert.are.equal("explicit.stat_461663422", sent[1].query.stats[1].filters[1].id)
+			assert.is_true(sent[1].query.stats[1].filters[1].value.weight > 0)
+		end)
+
+		it("looks for a better copy of the one that's worn, and never for a second one", function()
+			local other
+			for nodeId, slot in pairsSortByKey(build.itemsTab.sockets) do
+				if slot ~= socket and not other and build.spec.nodes[nodeId] then
+					other = slot
+				end
+			end
+			build.spec.allocNodes[other.nodeId] = build.spec.nodes[other.nodeId]
+			local item = new("Item"):Item(copy("Flesh Crucible", "Zealot's Oath\n20% less Damage", "x", 1).item_string)
+			build.itemsTab:AddItem(item, true)
+			other.selItemId = item.id
+			assert.are.equal("Flesh Crucible", getRow(other.slotName).kind)
+			assert.is_nil(search:GetOtherSocket(getRow(other.slotName)))
+			row.kind = "Flesh Crucible"
+			assert.are.equal(getRow(other.slotName), search:GetOtherSocket(row))
+			search:Search({ row })
+			run()
+			assert.are.equal("FAILED", row.state)
+			assert.are.equal(0, #sent)
+		end)
+	end)
+
 	it("asks to sign in again when the trade site refuses", function()
 		requests.PerformSearch = function(_, _, _, _, callback)
 			callback(nil, "Response code: 403")
