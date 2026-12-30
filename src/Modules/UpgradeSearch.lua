@@ -542,14 +542,12 @@ local function getPercent(base, output, stat)
 end
 
 --- What the calculator needs to try an item on. A timeless jewel, or taking one out, changes the passives around the socket.
+---@param nodes table<table, boolean>? Passives to count as taken
 function UpgradeSearch:GetOverride(row, item, nodes)
 	local override = { repSlotName = row.slotName, repItem = item, addNodes = nodes }
 	if row.slot.nodeId then
-		local addNodes, removeNodes = self.build.spec:GetConquest(row.slot.nodeId, item)
+		local addNodes, removeNodes = self.build.spec:GetConquest(row.slot.nodeId, item, nodes)
 		if next(addNodes) then
-			for node in pairs(nodes or { }) do
-				addNodes[node] = true
-			end
 			override.addNodes, override.removeNodes = addNodes, removeNodes
 		end
 	end
@@ -580,7 +578,12 @@ end
 
 --- What wearing an item in a row's slot would do. With a version of a jewel picked, that includes the passives for it.
 function UpgradeSearch:GetGain(row, item, calcFunc, base)
-	local output = calcFunc(self:GetOverride(row, item, row.option and row.option.nodes))
+	local nodes = row.option and row.option.nodes
+	if row.option and row.optionsInfo and row.optionsInfo.getTake and item.jewelData and item.jewelData.conqueredBy then
+		-- The passives that go best with the number on this copy
+		nodes = row.optionsInfo.getTake(item.jewelData.conqueredBy.id)
+	end
+	local output = calcFunc(self:GetOverride(row, item, nodes))
 	local gain = self:Measure(base, output)
 	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
 		local short = (output["Req" .. attr] or 0) - (output[attr] or 0)

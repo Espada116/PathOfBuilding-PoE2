@@ -178,6 +178,21 @@ function UpgradesTabClass:UpgradesTab(build)
 			tooltip:AddLine(16, "^7" .. kind.note)
 		end
 	end
+	local takeMoreText = "Count passives I could still take"
+	controls.takeMore = new("CheckBoxControl"):CheckBoxControl({ "LEFT", controls.jewelKind, "RIGHT" }, { 24 + DrawStringWidth(16, "VAR", takeMoreText), 0, 20 }, takeMoreText, function(state)
+		local row = self.row
+		row.takeMore = state
+		row.options, row.optionsInfo, row.state = nil, nil, nil
+		controls.resultScroll:SetOffset(0)
+		search:Search({ row })
+	end)
+	controls.takeMore.tooltipText = s_format("^7Also uses up to %d more points on notables and the keystone around this socket, whichever go best with each number.\nThe gains then include what those passives give.", jewelOptions.points)
+	controls.takeMore.shown = function()
+		return isTimeless() and not self.row.option and not search:IsTriedOn(self.row)
+	end
+	controls.takeMore.enabled = function()
+		return self.row ~= search.current and self.row.state ~= "WAITING"
+	end
 	controls.putBack = new("ButtonControl"):ButtonControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 130, 22 }, "Put my item back", function()
 		search:PutBack(self.row)
 	end)
@@ -443,6 +458,9 @@ local function describeTotals(gain)
 	if gain.pool >= 0.05 or gain.pool <= -0.05 then
 		text = text .. Theme.mutedCode .. "    Hit pool " .. (gain.pool > 0 and gainCode or Theme.badCode) .. s_format("%+.1f%%", gain.pool):gsub("%.0%%", "%%")
 	end
+	if gain.tribute then
+		text = text .. s_format("%s    Tribute %d", Theme.mutedCode, gain.tribute)
+	end
 	return text
 end
 
@@ -461,7 +479,7 @@ function UpgradesTabClass:GetOptionsNote(row)
 	if not row.option and row.optionsRevision ~= self.build.outputRevision then
 		return "Your build changed since this list was made. Press the button below to make it again."
 	elseif row.option and row.option.seeds then
-		return "Copies with this number or the next best ones, each tried with its own number."
+		return "Copies with this number or the next best ones, each tried with its own number." .. (row.takeMore and " Gains include the passives to take." or "")
 	elseif row.option then
 		return "The cheapest copies" .. (row.option.nodes and ". Gains include taking the passives from the list." or ".")
 	elseif unique.name == "Voices" then
@@ -469,7 +487,13 @@ function UpgradesTabClass:GetOptionsNote(row)
 	elseif unique.options == "number" then
 		local info = row.optionsInfo
 		if not info or not info.notables[1] then
-			return "You have no notable passives around this socket, so a number on this jewel would change nothing for you."
+			if not row.options[1] then
+				return "You have no notable passives around this socket, so a number on this jewel would change nothing for you."
+			end
+			return s_format("Counts up to %d more points, spent around this socket.", jewelOptions.points)
+		end
+		if row.takeMore then
+			return s_format("Tried numbers %d to %d, with up to %d more points spent around this socket.", info.seedMin, info.seedMax, jewelOptions.points)
 		end
 		local leader = info.leader
 		if leader and not leader.isTaken and leader.gain.score >= 0.1 then
@@ -609,7 +633,7 @@ function UpgradesTabClass:AddOptionTooltip(option)
 			self.tooltip:AddSeparator(6)
 		end
 		for _, notable in ipairs(option.notables) do
-			self.tooltip:AddLine(16, Theme.mutedCode .. notable.from .. " becomes " .. Theme.giltCode .. notable.to.dn)
+			self.tooltip:AddLine(16, Theme.mutedCode .. (notable.isNew and "Take " or "") .. notable.from .. ((notable.isNew and ", which" or "") .. " becomes ") .. Theme.giltCode .. notable.to.dn)
 			for _, line in ipairs(notable.to.sd or { }) do
 				self.tooltip:AddLine(14, colorCodes.MAGIC .. line)
 			end
@@ -767,6 +791,7 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	end
 	if self.row and self.row.isJewel then
 		controls.jewelKind:SelByValue(self.row.kind, "id")
+		controls.takeMore.state = self.row.takeMore == true
 	end
 
 	local clicked = false

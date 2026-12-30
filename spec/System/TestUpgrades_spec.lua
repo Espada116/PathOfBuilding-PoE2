@@ -430,6 +430,38 @@ describe("Upgrades tab", function()
 				assert.are.equal(0, #sent[#sent].query.stats[1].filters)
 			end)
 
+			it("counts passives that can still be taken when asked to", function()
+				local plain = rank("Heroic Tragedy")[2].gain.score
+				row.takeMore = true
+				local options = rank("Heroic Tragedy")
+				local best = options[2]
+				assert.is_true(best.gain.score >= plain)
+				assert.is_truthy(best.text:find("Take ", 1, true))
+				local take, points = row.optionsInfo.getTake(best.seeds[1]), 0
+				for node in pairs(take) do
+					points = points + 1
+					assert.is_nil(build.spec.allocNodes[node.id])
+				end
+				assert.is_true(points > 0 and points <= 5)
+				build.upgradesTab.row = row
+				runCallback("OnFrame")
+				build.upgradesTab:AddOptionTooltip(best)
+				-- Really taking them and wearing it gives the same
+				local calcFunc, base = search:GetCalculator(row)
+				row.option = best
+				local expected = search:GetGain(row, best.item, calcFunc, base)
+				assert.is_true(math.abs(expected.score - best.gain.score) < 0.01)
+				for node in pairs(take) do
+					build.spec:AllocNode(node)
+				end
+				search:TryOn(row, { item_string = best.item.raw })
+				-- Keeps the level, which the default attack depends on
+				build.characterLevelAutoMode = false
+				runCallback("OnFrame")
+				local _, output = build.calcsTab:GetMiscCalculator()
+				assert.is_true(math.abs(search:Measure(base, output).newDPS - expected.newDPS) < 0.01)
+			end)
+
 			it("opens from the button on the tree", function()
 				build.viewMode = "TREE"
 				build.treeTab.controls.findTimelessJewel.onClick()

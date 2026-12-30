@@ -1703,8 +1703,9 @@ end
 --- What the passives that the character has around a socket would be with another jewel in it.
 --- The tree itself only changes once the jewel is really in the socket, so calculations need this to try one.
 ---@param item table? The jewel, or nothing for an empty socket
+---@param extra table<table, boolean>? Passives to count as taken too
 ---@return table<table, boolean> addNodes, table removeNodes For the calculator
-function PassiveSpecClass:GetConquest(socketId, item)
+function PassiveSpecClass:GetConquest(socketId, item, extra)
 	local addNodes, removeNodes = { }, { }
 	local socket = self.nodes[socketId]
 	local conqueredBy = item and item.jewelData and item.jewelData.conqueredBy
@@ -1735,6 +1736,7 @@ function PassiveSpecClass:GetConquest(socketId, item)
 		addNodes[copy] = true
 		-- Passives from the tree are left out by node, those from an anointment by id
 		removeNodes[node], removeNodes[node.id] = true, true
+		return true
 	end
 	for id, node in pairs(self.allocNodes) do
 		try(node)
@@ -1742,6 +1744,11 @@ function PassiveSpecClass:GetConquest(socketId, item)
 	for id in pairs(granted) do
 		if self.nodes[id] and not self.allocNodes[id] then
 			try(self.nodes[id])
+		end
+	end
+	for node in pairs(extra or { }) do
+		if not self.allocNodes[node.id] and not try(node) then
+			addNodes[node] = true
 		end
 	end
 	return addNodes, removeNodes

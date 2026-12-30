@@ -162,9 +162,12 @@ end
 -- Numbers tried in full, and numbers listed
 local seedsTried, seedsListed = 60, 30
 
-local function measureItem(state, item)
-	local addNodes, removeNodes = state.spec:GetConquest(state.nodeId, item)
-	return state.measure(state.base, state.calcFunc({ repSlotName = state.slotName, repItem = item, addNodes = addNodes, removeNodes = removeNodes }))
+local function measureItem(state, item, take)
+	local addNodes, removeNodes = state.spec:GetConquest(state.nodeId, item, take)
+	local output = state.calcFunc({ repSlotName = state.slotName, repItem = item, addNodes = addNodes, removeNodes = removeNodes })
+	local gain = state.measure(state.base, output)
+	gain.tribute = state.jewel.name == "Undying Hate" and output.Tribute or nil
+	return gain
 end
 
 --- The name on a timeless jewel only matters for a keystone around the socket. Picks the best one if there is one.
@@ -195,7 +198,7 @@ local function pickLeader(state, options, seed)
 			gain = state.measure(state.empty, state.calcFunc({ repSlotName = state.slotName, addNodes = { [legionNode] = true } }))
 		end
 		if not best or gain.score > best.gain.score then
-			best = { option = option, keystone = legionNode, gain = gain, isTaken = isTaken }
+			best = { option = option, node = keystone, keystone = legionNode, gain = gain, isTaken = isTaken }
 		end
 		yieldNow(state)
 	end
@@ -224,7 +227,19 @@ local function rankNumbers(state, options)
 		without[spec.nodes[node.id]] = true
 	end
 	t_sort(info.notables)
-	if not info.notables[1] then
+	-- What the character could still take around the socket, with the way to it
+	local ways = { }
+	for id in pairs(row.takeMore and spec.nodes[state.nodeId].nodesInRadius[veryLargeRadius] or { }) do
+		local node = spec.nodes[id]
+		if node and not spec.allocNodes[id] and not node.ascendancyName and (node.type == "Notable" or node.type == "Keystone") and not (state.build.calcsTab.mainEnv.grantedPassives or { })[id]
+			and node.path and node.path[1] and #node.path <= JewelOptions.points then
+			t_insert(ways, { node = node, path = { unpack(node.path) } })
+		end
+	end
+	t_sort(ways, function(a, b)
+		return a.node.id < b.node.id
+	end)
+	if not info.notables[1] and not ways[1] then
 		return { }, info
 	end
 	info.leader = pickLeader(state, options, seedMin)
@@ -248,6 +263,70 @@ local function rankNumbers(state, options)
 		yieldNow(state)
 	end
 
+	-- What the small passives on the way to each one are worth
+	local item = new("Item"):Item(options[1].makeRaw(seedMin))
+	for index = #ways, 1, -1 do
+		local way = ways[index]
+		if way.node.type == "Keystone" and not (info.leader and info.leader.node == way.node and info.leader.gain.score > 0.05) then
+			t_remove(ways, index)
+		else
+			local small = { }
+			for _, node in ipairs(way.path) do
+				if node ~= way.node then
+					small[node] = true
+				end
+			end
+			local add = { }
+			for node in pairs(around) do
+				add[node] = true
+			end
+			for node in pairs((spec:GetConquest(state.nodeId, item, small))) do
+				if not without[node.id] then
+					add[node] = true
+				end
+			end
+			way.worth = state.measure(stripped, state.calcFunc({ repSlotName = state.slotName, addNodes = add, removeNodes = without })).score
+				+ (way.node.type == "Keystone" and info.leader.gain.score or 0)
+			yieldNow(state)
+		end
+	end
+
+	--- The best ones to take with a number, for up to as many points as other jewels are compared with
+	local function pickWays(seed)
+		local taken, picked, left = { }, { }, JewelOptions.points
+		while left > 0 do
+			local best, bestCost, bestValue
+			for _, way in ipairs(ways) do
+				if not picked[way] then
+					local cost = 0
+					for _, node in ipairs(way.path) do
+						cost = cost + (taken[node] and 0 or 1)
+					end
+					local id = way.node.type == "Notable" and data.readLUT(seed, state.nodeId, way.node.id, jewelType)
+					local value = way.worth + (id and matters[id] and worth[id] or 0)
+					if cost <= left and value > 0.05 and (not best or value / math.max(cost, 0.5) > bestValue) then
+						best, bestCost, bestValue = way, cost, value / math.max(cost, 0.5)
+					end
+				end
+			end
+			if not best then
+				break
+			end
+			picked[best] = bestCost
+			left = left - bestCost
+			for _, node in ipairs(best.path) do
+				taken[node] = true
+			end
+		end
+		return picked, taken, JewelOptions.points - left
+	end
+	if ways[1] then
+		info.getTake = function(seed)
+			local _, taken = pickWays(seed)
+			return taken
+		end
+	end
+
 	-- Many numbers give the same ones that matter
 	local groups, byKey = { }, { }
 	for seed = seedMin, seedMax do
@@ -263,6 +342,19 @@ local function rankNumbers(state, options)
 				boost = boost + boosts[id]
 			end
 		end
+		local picked = ways[1] and pickWays(seed) or { }
+		local more = ""
+		for _, way in ipairs(ways) do
+			if picked[way] then
+				local id = way.node.type == "Notable" and data.readLUT(seed, state.nodeId, way.node.id, jewelType)
+				if id and matters[id] then
+					t_insert(ids, id)
+					score = score + worth[id]
+				end
+				score = score + way.worth
+				more = more .. "+" .. way.node.id
+			end
+		end
 		if ids[1] then
 			for _, id in ipairs(others) do
 				t_insert(ids, id)
@@ -270,7 +362,7 @@ local function rankNumbers(state, options)
 			score = score * boost
 		end
 		t_sort(ids)
-		local key = table.concat(ids, " ")
+		local key = table.concat(ids, " ") .. more
 		local group = byKey[key]
 		if not group then
 			group = { score = score, ids = ids, seeds = { } }
@@ -289,13 +381,23 @@ local function rankNumbers(state, options)
 		return a.seeds[1] < b.seeds[1]
 	end)
 
-	local source = info.leader and info.leader.isTaken and info.leader.option or options[1]
 	local list = { }
 	for index = 1, math.min(seedsTried, #groups) do
 		row.optionIndex = #pool + index
 		local group = groups[index]
+		local picked, take, points = pickWays(group.seeds[1])
+		-- The name counts if the character has the keystone, or is to take it
+		local needsLeader = info.leader and info.leader.isTaken
+		local takeNames = { }
+		for _, way in ipairs(ways) do
+			if picked[way] then
+				needsLeader = needsLeader or way.node.type == "Keystone"
+				t_insert(takeNames, spec.tree.nodes[way.node.id].dn)
+			end
+		end
+		local source = needsLeader and info.leader.option or options[1]
 		local item = new("Item"):Item(source.makeRaw(group.seeds[1]))
-		local gain = measureItem(state, item)
+		local gain = measureItem(state, item, take)
 		t_sort(group.ids, function(a, b)
 			if worth[a] ~= worth[b] then
 				return worth[a] > worth[b]
@@ -319,20 +421,29 @@ local function rankNumbers(state, options)
 			shown[place] = seeds[place]
 		end
 		local label = (seeds[2] and "Numbers " or "Number ") .. table.concat(shown, ", ") .. (seeds[7] and " and " .. #seeds - 6 .. " more" or "")
-		if info.leader and info.leader.isTaken then
+		if needsLeader then
 			label = label .. " with the name " .. source.key
 		end
 		local text = names[1] and "Gives " .. table.concat(names, ", ") or "Gives nothing that changes your numbers"
+		if takeNames[1] then
+			text = s_format("%s. Take %s (%d point%s)", text, table.concat(takeNames, ", "), points, points == 1 and "" or "s")
+		end
 		local notables = { }
-		for node in pairs((spec:GetConquest(state.nodeId, item))) do
-			if node.type == "Notable" then
-				t_insert(notables, { from = spec.tree.nodes[node.id].dn, to = node })
+		for node in pairs((spec:GetConquest(state.nodeId, item, take))) do
+			if node.type == "Notable" or node.type == "Keystone" then
+				t_insert(notables, { from = spec.tree.nodes[node.id].dn, to = node, isNew = not spec.allocNodes[node.id] and take[spec.nodes[node.id]] or nil })
 			end
 		end
+		t_sort(notables, function(a, b)
+			if (a.isNew or false) ~= (b.isNew or false) then
+				return b.isNew
+			end
+			return a.to.id < b.to.id
+		end)
 		t_insert(list, {
 			index = index, key = tostring(seeds[1]), label = label, text = text, item = item, gain = gain, order = gain.score,
 			seeds = seeds, notables = notables, isSame = seeds[2] ~= nil, entry = source.entry,
-			entries = info.leader and info.leader.isTaken and { source.entry } or nil,
+			entries = needsLeader and { source.entry } or nil,
 		})
 		yieldNow(state)
 	end
@@ -351,7 +462,7 @@ end
 ---@return table? info For timeless jewels: notables, leader
 function JewelOptions.Rank(build, calcFunc, base, row, jewel, options, measure, scores)
 	local state = {
-		spec = build.spec, slotName = row.slotName, nodeId = row.slot.nodeId, calcFunc = calcFunc, measure = measure, scores = scores,
+		build = build, spec = build.spec, slotName = row.slotName, nodeId = row.slot.nodeId, calcFunc = calcFunc, measure = measure, scores = scores,
 		start = GetTime(), base = base, row = row, jewel = jewel,
 	}
 	row.optionIndex, row.optionCount = nil, #options
