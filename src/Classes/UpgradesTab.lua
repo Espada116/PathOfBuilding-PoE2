@@ -420,10 +420,15 @@ function UpgradesTabClass:SetKind(kind)
 	end
 end
 
+--- What to show of a slot when it's opened
+function UpgradesTabClass:GetFirstView(row)
+	return not row.state and upgradeStats.IsAvailable(self.search, row) and not self.search:GetOtherSocket(row) and "STATS" or "SLOT"
+end
+
 --- Shows the results of one slot, or what to look for if there are none
 function UpgradesTabClass:OpenRow(row)
 	self.row = row
-	self.view = not row.state and upgradeStats.IsAvailable(self.search, row) and not self.search:GetOtherSocket(row) and "STATS" or "SLOT"
+	self.view = self:GetFirstView(row)
 	self.controls.resultScroll:SetOffset(0)
 	self.controls.statScroll:SetOffset(0)
 end
@@ -921,8 +926,9 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	DrawString(self.x + margin, self.y + 46, "LEFT", 16, "VAR", "^7See which of your items gives you least, then search the official trade site for one that raises your numbers.")
 	DrawString(self.x + margin + 222, self.y + 117, "LEFT", 16, "VAR", self:GetStatus())
 	self:DrawList(rows, viewPort)
-	if self.view == "STATS" and not (self.row and upgradeStats.IsAvailable(search, self.row)) then
-		self.view = "SLOT"
+	-- Without results, or after they were cleared by a change above, there's only what to look for
+	if self.row and (self.view == "SLOT" and not self.row.state or self.view == "STATS" and not upgradeStats.IsAvailable(search, self.row)) then
+		self.view = self:GetFirstView(self.row)
 	end
 	if clicked and not main.popups[1] then
 		if self.hoveredOverview then

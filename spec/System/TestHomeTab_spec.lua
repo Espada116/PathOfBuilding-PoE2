@@ -68,6 +68,10 @@ describe("Home tab", function()
 		local notables = home:GetNotables()
 		assert.are.equal(1, #notables)
 		assert.are.equal(target.dn, notables[1].dn)
+		-- What it does shows with the mouse over it, without having opened the tree
+		local tooltip = new("Tooltip"):Tooltip()
+		build.treeTab.viewer:AddNodeTooltip(tooltip, notables[1], build)
+		assert.is_true(#tooltip.lines > 1)
 		home.showNames = true
 		runCallback("OnFrame")
 		home:OpenPassive(notables[1])

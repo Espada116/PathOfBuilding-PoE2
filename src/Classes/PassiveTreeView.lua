@@ -1909,8 +1909,14 @@ end
 ---@param tooltip Tooltip
 ---@param node Node
 ---@param build Build
----@param incSmallPassiveSkillEffect number? Whether the function should stop after writing the mod info, before any allocation-specific info
+---@param incSmallPassiveSkillEffect number? How much stronger small passives are. Taken from the build's passives if left out.
 function PassiveTreeViewClass:AddNodeTooltip(tooltip, node, build, incSmallPassiveSkillEffect)
+	if not incSmallPassiveSkillEffect then
+		incSmallPassiveSkillEffect = 0
+		for _, allocNode in pairs(build.spec.allocNodes) do
+			incSmallPassiveSkillEffect = incSmallPassiveSkillEffect + allocNode.modList:Sum("INC", nil, "SmallPassiveSkillEffect")
+		end
+	end
 	local fontSizeBig = main.showFlavourText and 18 or 16
 	tooltip.center = true
 	tooltip.maxWidth = 800

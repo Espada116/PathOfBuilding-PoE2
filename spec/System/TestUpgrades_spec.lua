@@ -271,6 +271,12 @@ describe("Upgrades tab", function()
 			assert.are.equal("a", row.better[1].id)
 			tab.controls.stats.onClick()
 			assert.are.equal("STATS", tab.view)
+			-- A change at the top clears the results, so the stats are back
+			tab.controls.stats.onClick()
+			assert.are.equal("SLOT", tab.view)
+			tab.controls.focusSURVIVAL.onClick()
+			runCallback("OnFrame")
+			assert.are.equal("STATS", tab.view)
 		end)
 	end)
 

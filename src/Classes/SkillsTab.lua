@@ -1969,7 +1969,9 @@ function SkillsTabClass:UpdateGlobalGemCountAssignments()
 		local countGroup = false
 		if socketGroup.enabled then
 			for _, gemInstance in ipairs(socketGroup.gemList) do
-				if gemInstance.enabled and not countGroup then
+				-- A group with a source comes from an item, the tree or the weapon itself. Skills socketed into it, as in
+				-- a meta skill that the ascendancy grants, don't take a slot either.
+				if gemInstance.enabled and not countGroup and not socketGroup.source then
 					local grantedEffect = gemInstance.grantedEffect or gemInstance.gemData and gemInstance.gemData.grantedEffect
 					-- Support gems never occupy a skill slot by themselves, so they must not
 					-- decide whether this group is counted. Without this, adding any support

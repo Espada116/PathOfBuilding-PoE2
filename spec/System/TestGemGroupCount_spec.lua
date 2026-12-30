@@ -65,6 +65,14 @@ describe("TestGemGroupCount", function()
 		assert.are.equals(0, groupCount())
 	end)
 
+	-- Mirage Deadeye comes from the ascendancy, with an Ice Shot gem put into it
+	it("does not count a skill socketed into a granted one", function()
+		local group = addGroup(ICE_SHOT, ICE_SHOT, RAPID_ATTACKS)
+		group.source = "Tree:5817"
+		group.gemList[1].fromTree = true
+		assert.are.equals(0, groupCount())
+	end)
+
 	it("ignores a disabled group", function()
 		local group = addGroup(ICE_SHOT)
 		group.enabled = false
