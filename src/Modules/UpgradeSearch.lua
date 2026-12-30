@@ -1,0 +1,478 @@
+-- Path of Building
+--
+-- Module: Upgrade Search
+-- Finds items on the official trade site for a slot, and works out what each of them would do for the character.
+-- The searches themselves are made by TradeQueryGenerator and TradeQueryRequests.
+--
+local ipairs = ipairs
+local pairs = pairs
+local m_huge = math.huge
+local t_insert = table.insert
+local t_remove = table.remove
+local t_sort = table.sort
+
+local dkjson = require "dkjson"
+local tradeHelpers = require("Classes.TradeHelpers")
+
+local realm = "poe2"
+-- Items looked at for each search
+local itemsPerSearch = 20
+
+---@class UpgradeSearch
+local UpgradeSearch = { }
+UpgradeSearch.__index = UpgradeSearch
+
+--- What counts, by focus: how much a percent of damage and a percent of hit pool are worth
+UpgradeSearch.focusList = {
+	{ id = "DAMAGE", label = "Damage", dps = 1, pool = 0.25 },
+	{ id = "BOTH", label = "Both", dps = 1, pool = 1 },
+	{ id = "SURVIVAL", label = "Survival", dps = 0.25, pool = 1 },
+}
+
+UpgradeSearch.currencyList = {
+	{ label = "Exalted Orbs", id = "exalted" },
+	{ label = "Divine Orbs", id = "divine" },
+	{ label = "Chaos Orbs", id = "chaos" },
+}
+
+function UpgradeSearch.New(build)
+	return setmetatable({
+		build = build,
+		focus = "BOTH",
+		currency = "exalted",
+		leagues = nil,
+		-- By slot name
+		rows = { },
+		queue = { },
+	}, UpgradeSearch)
+end
+
+function UpgradeSearch:GetTrade()
+	return self.build.itemsTab.tradeQuery
+end
+
+function UpgradeSearch:GetFocus()
+	for _, focus in ipairs(self.focusList) do
+		if focus.id == self.focus then
+			return focus
+		end
+	end
+	return self.focusList[2]
+end
+
+function UpgradeSearch:IsSignedIn()
+	return main.api ~= nil and main.api.authToken ~= nil
+end
+
+--- The slots to find items for, in the order of the Items tab. Results stay with their row.
+---@return table[] rows
+function UpgradeSearch:GetRows()
+	local itemsTab = self.build.itemsTab
+	local list = { }
+	local function add(slot, label, isJewel)
+		local item = itemsTab.items[slot.selItemId]
+		local row = self.rows[slot.slotName]
+		if not row then
+			row = { slotName = slot.slotName, isJewel = isJewel }
+			self.rows[slot.slotName] = row
+		end
+		row.slot, row.label, row.item = slot, label, item
+		if isJewel and row.radius == nil then
+			row.radius = item ~= nil and item.baseName ~= nil and item.baseName:match("^Time%-Lost") ~= nil
+		end
+		t_insert(list, row)
+	end
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local name = slot.slotName
+		if not slot.nodeId and slot:IsShown() then
+			if name:match("Jewel Socket") then
+				add(slot, slot.parentSlot.label .. ", " .. slot.label:gsub("#", ""), true)
+			elseif itemsTab.items[slot.selItemId] or not name:match("^Weapon 2") then
+				local item = itemsTab.items[slot.selItemId]
+				local _, category = tradeHelpers.getTradeCategory(name, item)
+				-- Flasks and charms hardly show in the numbers, so searching for them would find nothing
+				if category and not name:match("Flask") then
+					add(slot, name:gsub("Weapon 1.*", "Main hand"):gsub("Weapon 2.*", "Off hand"), false)
+				end
+			end
+		end
+	end
+	-- The Items tab only looks up its sockets when it's drawn
+	local sockets = { }
+	for nodeId in pairs(itemsTab.sockets) do
+		if self.build.spec.allocNodes[nodeId] then
+			t_insert(sockets, nodeId)
+		end
+	end
+	t_sort(sockets)
+	for index, nodeId in ipairs(sockets) do
+		add(itemsTab.sockets[nodeId], "Jewel socket " .. index, true)
+	end
+	return list
+end
+
+--- The league to search in: the character's, unless another one was picked
+function UpgradeSearch:PickLeague()
+	if not self.leagues then
+		return
+	end
+	if self.league and isValueInArray(self.leagues, self.league) then
+		return
+	end
+	-- Trading happens in the league without "SSF"
+	local own = (self.build.importTab.lastLeague or ""):gsub("^SSF ", ""):gsub("^HC SSF ", "HC ")
+	self.league = isValueInArray(self.leagues, own) and own or self.leagues[1]
+end
+
+function UpgradeSearch:FetchLeagues()
+	if self.leaguesRequested then
+		return
+	end
+	self.leaguesRequested = true
+	self:GetTrade().tradeQueryRequests:FetchLeagues(realm, function(leagues, errMsg)
+		if errMsg then
+			-- Try again the next time it matters
+			self.leaguesRequested = false
+			self.leaguesFailed = true
+		else
+			self.leaguesFailed = false
+		end
+		self.leagues = leagues
+		self:PickLeague()
+	end)
+end
+
+--- Prices of currencies, to sort by price
+function UpgradeSearch:FetchRates()
+	local trade = self:GetTrade()
+	trade.pbRealm = realm
+	trade:PullCXData()
+end
+
+function UpgradeSearch:GetDivines(result)
+	local rates = self:GetTrade().pbCurrencyConversion[realm]
+	local rate = rates and rates[self.league] and rates[self.league][result.currency]
+	return rate and result.amount and result.amount * rate
+end
+
+--- Works through whatever is going on. To be called every frame.
+function UpgradeSearch:OnFrame()
+	if self.generator then
+		self.generator:OnFrame()
+	end
+	self:GetTrade().tradeQueryRequests:ProcessQueue(function(seconds)
+		self.waitUntil = os.time() + seconds
+	end)
+	if self.waitUntil and os.time() >= self.waitUntil then
+		self.waitUntil = nil
+	end
+	if not self.current and self.queue[1] and not self.validating and self.league then
+		self:Begin(t_remove(self.queue, 1))
+	end
+end
+
+--- Adds rows to the line
+function UpgradeSearch:Search(rows)
+	for _, row in ipairs(rows) do
+		if row ~= self.current and not isValueInArray(self.queue, row) then
+			row.state = "WAITING"
+			row.errMsg = nil
+			t_insert(self.queue, row)
+		end
+	end
+	-- Keeps going while another tab is open
+	main.onFrameFuncs["UpgradeSearch"] = function()
+		if main.mode ~= "BUILD" or self.build.upgradesTab.search ~= self then
+			main.onFrameFuncs["UpgradeSearch"] = nil
+			return
+		end
+		self:OnFrame()
+	end
+	if self:IsSignedIn() then
+		self.validating = true
+		main.api:ValidateAuth(function(valid, updateSettings)
+			self.validating = false
+			if updateSettings then
+				self:SaveSignIn()
+			end
+			if not valid then
+				main.api:ResetDetails()
+				local row = self.current or self.queue[1]
+				self:Stop()
+				if row then
+					row.state, row.errMsg = "FAILED", "Path of Exile wants you to sign in again."
+				end
+			end
+		end)
+	end
+end
+
+function UpgradeSearch:SaveSignIn()
+	main.lastToken = main.api.authToken
+	main.lastRefreshToken = main.api.refreshToken
+	main.tokenExpiry = main.api.tokenExpiry
+	main:SaveSettings()
+end
+
+--- Opens the Path of Exile sign-in page in the browser
+function UpgradeSearch:SignIn()
+	self.signInUntil = os.time() + 60
+	main.api:FetchAuthToken(function()
+		self.signInUntil = nil
+		if self:IsSignedIn() then
+			self:SaveSignIn()
+		end
+	end)
+end
+
+function UpgradeSearch:Stop()
+	for _, row in ipairs(self.queue) do
+		row.state = row.results and "DONE" or nil
+	end
+	self.queue = { }
+	if self.current then
+		self.current.state = self.current.results and "DONE" or nil
+		self.current = nil
+	end
+	if self.generator then
+		self.generator.calcContext = { }
+	end
+	-- Answers to what was already asked are ignored
+	self.runId = (self.runId or 0) + 1
+end
+
+function UpgradeSearch:Finish(row, errMsg)
+	row.state = errMsg and "FAILED" or "DONE"
+	row.errMsg = errMsg
+	self.current = nil
+	-- What stops one search stops the others too
+	if errMsg and row.stopsAll then
+		row.stopsAll = nil
+		self:Stop()
+		row.state = "FAILED"
+	end
+end
+
+function UpgradeSearch:GetStatWeights()
+	local focus = self:GetFocus()
+	return {
+		{ stat = "FullDPS", label = "Full DPS", weightMult = focus.dps },
+		{ stat = "TotalEHP", label = "Effective Hit Pool", weightMult = focus.pool },
+	}
+end
+
+function UpgradeSearch:Begin(row)
+	self.current = row
+	self.runId = (self.runId or 0) + 1
+	local runId = self.runId
+	row.state = "WEIGHTS"
+	row.results = nil
+	row.key = nil
+	if not self.generator then
+		self.generator = new("TradeQueryGenerator"):TradeQueryGenerator(self:GetTrade())
+	end
+	local generator = self.generator
+	generator.lastMaxPrice = self.budget
+	generator.lastMaxPriceTypeIndex = nil
+	-- No use for items that can't be worn yet
+	generator.lastMaxLevel = self.build.characterLevel
+	generator.tradeTypeIndex = 1
+	generator.requesterContext = row
+	generator.requesterCallback = function(_, query, errMsg)
+		if runId ~= self.runId then
+			return
+		end
+		if errMsg then
+			self:Finish(row, "No stat on this slot would raise your numbers. Try another focus above.")
+			return
+		end
+		-- The generator knows its currencies by place in a list
+		if self.budget then
+			query.filters.trade_filters.filters.price.option = self.currency
+		end
+		self:Send(row, query, runId)
+	end
+	generator:StartQuery(row.slot, {
+		quiet = true,
+		statWeights = self:GetStatWeights(),
+		includeCorrupted = true,
+		includeMirrored = true,
+		includeRunes = false,
+		jewelType = row.isJewel and (row.radius and "Radius" or "Base") or nil,
+	})
+	if not generator.calcContext.co then
+		self:Finish(row, "The trade site can't search for this kind of item by stats.")
+	end
+end
+
+function UpgradeSearch:Send(row, query, runId)
+	local trade = self:GetTrade()
+	local requests = trade.tradeQueryRequests
+	if not self:IsSignedIn() then
+		-- The trade site only answers programs of players who signed in, but the browser can always open a search
+		local url = requests:buildUrl(trade.hostName .. "trade2/search", realm, self.league) .. "/" .. tradeHelpers.B64GzipEncode(dkjson.encode(query))
+		row.url = url
+		OpenURL(url)
+		self:Finish(row)
+		row.state = "OPENED"
+		return
+	end
+	row.state = "SEARCHING"
+	requests.maxFetchPerSearch = itemsPerSearch
+	requests:SearchWithQueryWeightAdjusted(realm, self.league, dkjson.encode({ query = query, sort = { ["statgroup.0"] = "desc" } }), function(items, errMsg, finalQuery)
+		if runId ~= self.runId then
+			return
+		end
+		if errMsg then
+			if errMsg:match("No Matching Results") then
+				row.results = { }
+				self:Finish(row)
+				return
+			end
+			if errMsg:match("40[13]") or errMsg:match("uthoriz") then
+				main.api:ResetDetails()
+				row.stopsAll = true
+				errMsg = "Path of Exile wants you to sign in again."
+			else
+				errMsg = "The trade site didn't answer as expected: " .. errMsg:gsub("%s+$", "")
+			end
+			self:Finish(row, errMsg)
+			return
+		end
+		row.query = finalQuery
+		row.results = trade:PrepareItems(trade:FilterToSafeItems(items, row.slotName), row.slotName, "Copy Current", "Copy Current")
+		self:Finish(row)
+	end, {
+		callbackQueryId = function(queryId)
+			row.url = requests:buildUrl(trade.hostName .. "trade2/search", realm, self.league, queryId)
+		end,
+	})
+end
+
+local function getPercent(base, output, stat)
+	local old, new = data.powerStatList.GetFromOutput(base, stat, true), data.powerStatList.GetFromOutput(output, stat, true)
+	if old <= 0 or old == m_huge or new == m_huge then
+		return 0
+	end
+	return (new / old - 1) * 100
+end
+
+--- What wearing an item in a row's slot would do
+function UpgradeSearch:GetGain(row, item, calcFunc, base)
+	local focus = self:GetFocus()
+	local output = calcFunc({ repSlotName = row.slotName, repItem = item })
+	local gain = { dps = getPercent(base, output, { stat = "FullDPS" }), pool = getPercent(base, output, { stat = "TotalEHP" }) }
+	gain.score = gain.dps * focus.dps + gain.pool * focus.pool
+	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+		local short = (output["Req" .. attr] or 0) - (output[attr] or 0)
+		if short > 0 and short > (base["Req" .. attr] or 0) - (base[attr] or 0) then
+			gain.short = gain.short or { }
+			t_insert(gain.short, short .. " more " .. attr)
+		end
+	end
+	return gain
+end
+
+--- Works out the gains of the results again if the build or the focus changed, and sorts them
+---@param sortBy string "GAIN", "VALUE" or "PRICE"
+---@return table[] better The results that beat what the character wears
+function UpgradeSearch:GetBetter(row, sortBy)
+	if not row.results then
+		return { }
+	end
+	local key = self.build.outputRevision .. ":" .. self.focus
+	if row.key ~= key then
+		row.key = key
+		row.better = nil
+		local calcFunc, base = self.build.calcsTab:GetMiscCalculator()
+		if self:IsTriedOn(row) then
+			-- Keep comparing with the item that the character really wears
+			base = calcFunc({ repSlotName = row.slotName, repItem = self.build.itemsTab.items[row.previousItemId] })
+		end
+		for _, result in ipairs(row.results) do
+			result.item = result.item or new("Item"):Item(result.item_string)
+			result.gain = self:GetGain(row, result.item, calcFunc, base)
+		end
+	end
+	local rates = self:GetTrade().pbCurrencyConversion[realm]
+	if not row.better or row.sortedBy ~= sortBy or row.sortedRates ~= rates then
+		row.better, row.sortedBy, row.sortedRates = { }, sortBy, rates
+		row.noRates = false
+		for _, result in ipairs(row.results) do
+			if result.gain.score >= 0.1 then
+				t_insert(row.better, result)
+				result.divines = self:GetDivines(result)
+				row.noRates = row.noRates or not result.divines
+			end
+		end
+		local function getOrder(result)
+			if sortBy == "PRICE" and not row.noRates then
+				return -result.divines
+			elseif sortBy == "VALUE" and not row.noRates then
+				-- Ten times the price has to be worth ten more percent
+				return result.gain.score - 10 * math.log(math.max(result.divines, 0.0001), 10)
+			end
+			return result.gain.score
+		end
+		t_sort(row.better, function(a, b)
+			local orderA, orderB = getOrder(a), getOrder(b)
+			if orderA ~= orderB then
+				return orderA > orderB
+			end
+			return a.gain.score > b.gain.score
+		end)
+		row.best = nil
+		for _, result in ipairs(row.better) do
+			if not row.best or result.gain.score > row.best.gain.score then
+				row.best = result
+			end
+		end
+	end
+	return row.better
+end
+
+--- Puts an item on the character in this program, to see it in all the numbers
+function UpgradeSearch:TryOn(row, result)
+	local itemsTab = self.build.itemsTab
+	if self:IsTriedOn(row) then
+		self:PutBack(row)
+	end
+	row.previousItemId = row.slot.selItemId
+	local item = new("Item"):Item(result.item_string)
+	itemsTab:AddItem(item, true)
+	row.triedOn = { result = result, itemId = item.id }
+	self:Equip(row, item.id)
+end
+
+function UpgradeSearch:Equip(row, itemId)
+	local itemsTab = self.build.itemsTab
+	itemsTab:PopulateSlots()
+	row.slot:SetSelItemId(itemId)
+	itemsTab:PopulateSlots()
+	itemsTab:AddUndoState()
+	self.build.buildFlag = true
+end
+
+--- Whether the tried item is still the one in the slot
+function UpgradeSearch:IsTriedOn(row, result)
+	return row.triedOn ~= nil and row.slot.selItemId == row.triedOn.itemId and (not result or row.triedOn.result == result)
+end
+
+function UpgradeSearch:PutBack(row)
+	local itemsTab = self.build.itemsTab
+	local tried = itemsTab.items[row.triedOn.itemId]
+	self:Equip(row, itemsTab.items[row.previousItemId] and row.previousItemId or 0)
+	if tried then
+		itemsTab:DeleteItem(tried)
+	end
+	row.triedOn = nil
+end
+
+--- Opens the trade site on this one item, or copies the message to its seller
+function UpgradeSearch:Buy(row, result)
+	local trade = self:GetTrade()
+	trade.pbRealm, trade.pbLeague = realm, self.league
+	return trade:OpenPurchase(result, row.query)
+end
+
+return UpgradeSearch

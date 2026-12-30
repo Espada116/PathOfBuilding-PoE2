@@ -940,6 +940,10 @@ Implicits: 0]]
 	-- OnFrame will pick this up and begin the work
 	self.calcContext.co = coroutine.create(self.ExecuteQuery)
 
+	if options.quiet then
+		return
+	end
+
 	-- Open progress tracking blocker popup
 	local controls = { }
 	controls.progressText = new("LabelControl"):LabelControl({ "TOP", nil, "TOP" }, { 0, 30, 0, 16 }, string.format("Calculating Mod Weights..."))
@@ -1210,7 +1214,9 @@ function TradeQueryGeneratorClass:FinishQuery()
 	self.requesterCallback(self.requesterContext, queryTable, errMsg)
 
 	-- Close blocker popup
-	main:ClosePopup()
+	if self.calcContext.popup then
+		main:ClosePopup()
+	end
 end
 
 function TradeQueryGeneratorClass:RequestQuery(slot, context, statWeights, callback)

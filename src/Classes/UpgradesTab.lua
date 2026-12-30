@@ -1,0 +1,503 @@
+-- Path of Building
+--
+-- Class: Upgrades Tab
+-- Finds gear and jewels on the trade site that raise the character's numbers, one slot at a time.
+--
+local ipairs = ipairs
+local m_floor = math.floor
+local m_max = math.max
+local s_format = string.format
+local t_insert = table.insert
+
+local upgradeSearch = LoadModule("Modules/UpgradeSearch")
+local guideGains = LoadModule("Modules/GuideGains")
+local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
+
+local margin, padding = 16, 12
+local bodyTop = 152
+local listWidth, rowHeight = 316, 44
+-- Above the results: what's worn now and the buttons
+local titleHeight = 92
+local resultHeight = 62
+local maxResults = 20
+local gainCode = "^x55B36A"
+
+---@class UpgradesTab: ControlHost, Control
+local UpgradesTabClass = newClass("UpgradesTab", "ControlHost", "Control")
+
+function UpgradesTabClass:UpgradesTab(build)
+	self:ControlHost()
+	self:Control()
+	self.build = build
+	self.search = upgradeSearch.New(build)
+	self.tooltip = new("Tooltip"):Tooltip()
+	local search = self.search
+	local controls = self.controls
+
+	-- What to look for
+	controls.leagueLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self, "TOPLEFT" }, { margin, 80, 0, 14 }, "^7League")
+	controls.league = new("DropDownControl"):DropDownControl({ "LEFT", controls.leagueLabel, "RIGHT" }, { 8, 0, 180, 22 }, { "Loading..." }, function(_, league)
+		if search.league ~= league then
+			search.league = league
+			self:ForgetResults()
+		end
+	end)
+	controls.league.enabled = function()
+		return search.leagues ~= nil and #search.leagues > 1
+	end
+	controls.budgetLabel = new("LabelControl"):LabelControl({ "LEFT", controls.league, "RIGHT" }, { 18, 0, 0, 14 }, "^7Pay at most")
+	controls.budget = new("EditControl"):EditControl({ "LEFT", controls.budgetLabel, "RIGHT" }, { 8, 0, 92, 22 }, "", nil, "%D", 6, function(buf)
+		local budget = tonumber(buf)
+		search.budget = budget and budget > 0 and budget or nil
+		self.modFlag = true
+		self:ForgetResults()
+	end)
+	controls.budget:SetPlaceholder("Any")
+	controls.currency = new("DropDownControl"):DropDownControl({ "LEFT", controls.budget, "RIGHT" }, { 4, 0, 124, 22 }, search.currencyList, function(_, currency)
+		search.currency = currency.id
+		self.modFlag = true
+		if search.budget then
+			self:ForgetResults()
+		end
+	end)
+	controls.focusLabel = new("LabelControl"):LabelControl({ "LEFT", controls.currency, "RIGHT" }, { 18, 0, 0, 14 }, "^7I want more")
+	local lastControl = controls.focusLabel
+	for _, focus in ipairs(search.focusList) do
+		local button = new("ButtonControl"):ButtonControl({ "LEFT", lastControl, "RIGHT" }, { lastControl == controls.focusLabel and 8 or 3, 0, 74, 22 }, focus.label, function()
+			if search.focus ~= focus.id then
+				search.focus = focus.id
+				self.modFlag = true
+				self:ForgetResults()
+			end
+		end)
+		button.textHeight = 14
+		button.locked = function()
+			return search.focus == focus.id
+		end
+		controls["focus" .. focus.id] = button
+		lastControl = button
+	end
+	controls.focusDAMAGE.tooltipText = "^7Mostly your main skill's DPS. Hit pool still counts for a quarter."
+	controls.focusBOTH.tooltipText = "^7A percent of DPS counts as much as a percent of hit pool"
+	controls.focusSURVIVAL.tooltipText = "^7Mostly your hit pool: how much damage you can take. DPS still counts for a quarter."
+
+	-- Doing it
+	controls.signIn = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { margin, 112, 210, 26 }, function()
+		local left = search.signInUntil and search.signInUntil - os.time() or 0
+		return left > 0 and "Waiting for your browser (" .. left .. ")" or "Sign in to Path of Exile"
+	end, function()
+		search:SignIn()
+	end)
+	controls.signIn.style = "PRIMARY"
+	controls.signIn.textHeight = 16
+	controls.signIn.tooltipText = "^7Opens pathofexile.com in your browser. It's the same sign-in as for importing your character."
+	controls.signIn.shown = function()
+		return not search:IsSignedIn()
+	end
+	controls.searchAll = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { margin, 112, 210, 26 }, function()
+		return self:IsBusy() and "Stop" or "Check every slot"
+	end, function()
+		if self:IsBusy() then
+			search:Stop()
+		else
+			search:Search(search:GetRows())
+		end
+	end)
+	controls.searchAll.textHeight = 16
+	controls.searchAll.tooltipText = "^7Looks for upgrades for all your gear and jewels, one after the other. The trade site limits how fast that goes, so it can take some minutes.\nYou can use the other tabs in the meantime."
+	controls.searchAll.shown = function()
+		return search:IsSignedIn()
+	end
+	controls.searchAll.enabled = function()
+		return search.league ~= nil
+	end
+	controls.advanced = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin, 16, 130, 22 }, "Advanced search", function()
+		search:Stop()
+		self.build.itemsTab.tradeQuery:PriceItem()
+	end)
+	controls.advanced.textHeight = 14
+	controls.advanced.tooltipText = "^7The full trade window: your own stat weights, required and unwanted stats, searches you paste from the trade site, and unique jewels such as Megalomaniac"
+
+	-- The picked slot
+	local resultsX = margin + listWidth + 14
+	controls.find = new("ButtonControl"):ButtonControl({ "TOPLEFT", self, "TOPLEFT" }, { resultsX + padding, bodyTop + 58, 150, 24 }, function()
+		return search:IsSignedIn() and "Find upgrades" or "Search in browser"
+	end, function()
+		search:Search({ self.row })
+	end)
+	controls.find.style = "PRIMARY"
+	controls.find.textHeight = 16
+	controls.find.shown = function()
+		return self.row ~= nil
+	end
+	controls.find.enabled = function()
+		return search.league ~= nil and self.row.state ~= "WAITING" and self.row ~= search.current
+	end
+	controls.jewelNormal = new("ButtonControl"):ButtonControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 84, 22 }, "Regular", function()
+		self:SetRadius(false)
+	end)
+	controls.jewelRadius = new("ButtonControl"):ButtonControl({ "LEFT", controls.jewelNormal, "RIGHT" }, { 3, 0, 84, 22 }, "Time-Lost", function()
+		self:SetRadius(true)
+	end)
+	for name, radius in pairs({ jewelNormal = false, jewelRadius = true }) do
+		controls[name].textHeight = 14
+		controls[name].locked = function()
+			return self.row.radius == radius
+		end
+		controls[name].shown = function()
+			return self.row ~= nil and self.row.isJewel
+		end
+	end
+	controls.jewelNormal.tooltipText = "^7Rubies, Emeralds, Sapphires and Diamonds with stats of their own"
+	controls.jewelRadius.tooltipText = "^7Jewels that make the passives around their socket better"
+	controls.putBack = new("ButtonControl"):ButtonControl({ "LEFT", controls.find, "RIGHT" }, { 14, 0, 130, 22 }, "Put my item back", function()
+		search:PutBack(self.row)
+	end)
+	controls.putBack.x = function()
+		return self.row.isJewel and 14 + 84 + 3 + 84 + 14 or 14
+	end
+	controls.putBack.textHeight = 14
+	controls.putBack.shown = function()
+		return self.row ~= nil and search:IsTriedOn(self.row)
+	end
+	controls.sort = new("DropDownControl"):DropDownControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - padding, bodyTop + 59, 130, 22 }, {
+		{ label = "Biggest gain", id = "GAIN" }, { label = "Best value", id = "VALUE" }, { label = "Cheapest", id = "PRICE" },
+	})
+	controls.sort.shown = function()
+		return self.row ~= nil and self.row.better ~= nil and self.row.better[2] ~= nil
+	end
+	controls.sort.tooltipText = "Best value weighs the gain against the price"
+
+	-- The buttons of each result
+	for index = 1, maxResults do
+		local function getResult()
+			return self.row and self.row.better and self.row.better[index]
+		end
+		local function isShown()
+			local y = self:GetResultY(index)
+			return getResult() ~= nil and y >= bodyTop + titleHeight - 14 and y + resultHeight <= self.height - margin + 14
+		end
+		local buy = new("ButtonControl"):ButtonControl({ "TOPRIGHT", self, "TOPRIGHT" }, { 0, 0, 96, 24 }, function()
+			local result = getResult()
+			return result.whisper and result.priceType ~= "~b/o" and "Copy message" or "Buy on site"
+		end, function()
+			if search:Buy(self.row, getResult()) == "WHISPER" then
+				self.notice = "Copied the message to the seller. Paste it in the game's chat."
+			else
+				self.notice = "Opened the item on the trade site in your browser."
+			end
+			self.noticeUntil = GetTime() + 8000
+		end)
+		buy.x = function()
+			return -margin - padding - (self.controls.resultScroll:IsShown() and 14 or 0)
+		end
+		buy.y = function()
+			return self:GetResultY(index) + 18
+		end
+		buy.textHeight = 14
+		buy.shown = isShown
+		local try = new("ButtonControl"):ButtonControl({ "RIGHT", buy, "LEFT" }, { -6, 0, 72, 24 }, function()
+			return search:IsTriedOn(self.row, getResult()) and "On" or "Try it on"
+		end, function()
+			search:TryOn(self.row, getResult())
+		end)
+		try.textHeight = 14
+		try.tooltipText = "^7Puts it on your character here, so every page shows your numbers with it. You can put your own item back."
+		try.locked = function()
+			return search:IsTriedOn(self.row, getResult())
+		end
+		try.shown = isShown
+		controls["buy" .. index], controls["try" .. index] = buy, try
+	end
+
+	controls.listScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPLEFT", self, "TOPLEFT" }, { margin + listWidth - 15, bodyTop + 1, 14, 0 }, rowHeight, "VERTICAL", true)
+	controls.resultScroll = new("ScrollBarControl"):ScrollBarControl({ "TOPRIGHT", self, "TOPRIGHT" }, { -margin - 1, bodyTop + titleHeight, 14, 0 }, resultHeight, "VERTICAL", true)
+	return self
+end
+
+function UpgradesTabClass:HasSettings()
+	local search = self.search
+	return search.focus ~= "BOTH" or search.budget ~= nil or search.currency ~= "exalted"
+end
+
+function UpgradesTabClass:Load(xml)
+	local search = self.search
+	local attrib = xml.attrib or { }
+	for _, focus in ipairs(search.focusList) do
+		if focus.id == attrib.focus then
+			search.focus = focus.id
+		end
+	end
+	for index, currency in ipairs(search.currencyList) do
+		if currency.id == attrib.currency then
+			search.currency = currency.id
+			self.controls.currency.selIndex = index
+		end
+	end
+	search.budget = tonumber(attrib.budget)
+	self.controls.budget:SetText(attrib.budget or "")
+	self.modFlag = false
+end
+
+function UpgradesTabClass:Save(xml)
+	local search = self.search
+	xml.attrib = { focus = search.focus, currency = search.currency, budget = search.budget and tostring(search.budget) }
+end
+
+--- Whether the main skill has no DPS that items could raise
+function UpgradesTabClass:HasNoDamage()
+	local output = self.build.calcsTab.mainOutput
+	return (output.CombinedDPS or 0) + (output.Minion and output.Minion.CombinedDPS or 0) <= 0
+end
+
+function UpgradesTabClass:IsBusy()
+	return self.search.current ~= nil or self.search.queue[1] ~= nil
+end
+
+--- What was found no longer answers the question
+function UpgradesTabClass:ForgetResults()
+	self.search:Stop()
+	for _, row in pairs(self.search.rows) do
+		row.state, row.results, row.better, row.best, row.key, row.errMsg = nil, nil, nil, nil, nil, nil
+	end
+end
+
+function UpgradesTabClass:SetRadius(radius)
+	local row = self.row
+	if row.radius ~= radius then
+		if row == self.search.current then
+			self.search:Stop()
+		end
+		row.radius = radius
+		row.state, row.results, row.better, row.best, row.key, row.errMsg = nil, nil, nil, nil, nil, nil
+	end
+end
+
+function UpgradesTabClass:GetResultY(index)
+	return bodyTop + titleHeight + (index - 1) * resultHeight - self.controls.resultScroll.offset
+end
+
+local function cutText(text, size, width)
+	if DrawStringWidth(size, "VAR", text) <= width then
+		return text
+	end
+	return text:sub(1, DrawStringCursorIndex(size, "VAR", text, width - 14, 0) - 1) .. "..."
+end
+
+local function describeGain(gain)
+	local text = guideGains.Describe(gain)
+	return text and gainCode .. text or Theme.mutedCode .. "no change"
+end
+
+--- What the search is doing
+function UpgradesTabClass:GetStatus()
+	local search = self.search
+	if self.noticeUntil and GetTime() < self.noticeUntil then
+		return "^7" .. self.notice
+	elseif not search:IsSignedIn() then
+		return "^7Sign in to see prices and gains here. Without it, a search opens in your browser instead."
+	elseif search.leaguesFailed then
+		return Theme.badCode .. "Couldn't get the list of leagues from the trade site."
+	elseif not self:IsBusy() and self:HasNoDamage() then
+		return Theme.badCode .. "Your main skill does no damage by itself, so only hit pool counts. Pick another main skill at the top left."
+	elseif not self:IsBusy() then
+		return Theme.mutedCode .. "Or pick one slot below."
+	end
+	local text = search.current and "Looking for: " .. search.current.label or "Getting ready"
+	if #search.queue > 0 then
+		text = text .. s_format(", then %d more", #search.queue)
+	end
+	if search.waitUntil and search.waitUntil > os.time() then
+		text = text .. s_format(". The trade site asks to wait %d seconds.", search.waitUntil - os.time())
+	end
+	return "^7" .. text
+end
+
+function UpgradesTabClass:DrawList(rows, viewPort)
+	local x, y, height = self.x + margin, self.y + bodyTop, self.height - bodyTop - margin
+	Theme:Box(x, y, listWidth, height, "panel", "line")
+	local scroll = self.controls.listScroll
+	scroll.height = height - 2
+	scroll:SetContentDimension(#rows * rowHeight, height - 2)
+	local width = listWidth - (scroll:IsShown() and scroll.enabled and 16 or 2)
+	local cursorX, cursorY = GetCursorPos()
+	local inside = cursorX >= x and cursorX < x + width and cursorY >= y and cursorY < y + height
+	self.hoveredRow = nil
+	SetViewport(x + 1, y + 1, width, height - 2)
+	for index, row in ipairs(rows) do
+		local rowY = (index - 1) * rowHeight - scroll.offset
+		local hovered = inside and cursorY >= y + 1 + rowY and cursorY < y + 1 + rowY + rowHeight
+		if hovered then
+			self.hoveredRow = row
+		end
+		if row == self.row or hovered then
+			Theme:Set(row == self.row and "lineSoft" or "bar")
+			DrawImage(nil, 0, rowY, width, rowHeight - 1)
+		end
+		if row == self.row then
+			Theme:Set("gilt")
+			DrawImage(nil, 0, rowY, 3, rowHeight - 1)
+		end
+		local tag
+		if row == self.search.current then
+			tag = "^7Looking..."
+		elseif row.state == "WAITING" then
+			tag = Theme.mutedCode .. "Next up"
+		elseif row.state == "FAILED" then
+			tag = Theme.badCode .. "Didn't work"
+		elseif row.best then
+			tag = describeGain(row.best.gain)
+		elseif row.results then
+			tag = Theme.mutedCode .. "Nothing better"
+		elseif not row.item then
+			tag = Theme.badCode .. "Empty"
+		end
+		DrawString(padding, rowY + 5, "LEFT", 14, "VAR", Theme.mutedCode .. row.label)
+		if tag then
+			DrawString(width - 8, rowY + 5, "RIGHT_X", 14, "VAR", tag)
+		end
+		DrawString(padding, rowY + 21, "LEFT", 16, "VAR", row.item and colorCodes[row.item.rarity] .. cutText(row.item.name, 16, width - padding - 8) or Theme.mutedCode .. "Nothing")
+	end
+	SetViewport()
+end
+
+--- Tells what to do or what happened, where the results go
+function UpgradesTabClass:GetMessage(row)
+	local search = self.search
+	if row == search.current then
+		return row.state == "WEIGHTS" and "Working out which stats help you most..." or "Searching the trade site..."
+	elseif row.state == "WAITING" then
+		return "This one is in line."
+	elseif row.state == "FAILED" then
+		return row.errMsg
+	elseif row.state == "OPENED" then
+		return "The search is open in your browser, with the stats that help you most at the top."
+	elseif row.results and not row.results[1] then
+		return search.budget and "Nothing found for this price. Try to pay a bit more." or "Nothing found."
+	elseif row.results and not row.better[1] then
+		return s_format("None of the %d best matches beats what you have.%s", #row.results, search.budget and " Try to pay a bit more." or "")
+	elseif not row.results then
+		return row.isJewel and "Finds jewels with the stats that help you most, and tries each one in this socket."
+			or "Finds items with the stats that help you most, and tries each one on your character."
+	end
+end
+
+function UpgradesTabClass:DrawResults(viewPort)
+	local x = self.x + margin + listWidth + 14
+	local y, width, height = self.y + bodyTop, self.x + self.width - margin - x, self.height - bodyTop - margin
+	Theme:Box(x, y, width, height, "panel", "line")
+	self.hoveredItem = nil
+	local row = self.row
+	local scroll = self.controls.resultScroll
+	scroll.height = height - titleHeight - 1
+	if not row then
+		scroll:SetContentDimension(0, 1)
+		return
+	end
+	local better = self.search:GetBetter(row, self.controls.sort:GetSelValueByKey("id"))
+	scroll:SetContentDimension(#better * resultHeight, scroll.height)
+	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. row.label)
+	local worn = self.search:IsTriedOn(row) and "Trying on: " or "You have: "
+	DrawString(x + padding, y + 34, "LEFT", 16, "VAR", "^7" .. worn .. (row.item and colorCodes[row.item.rarity] .. row.item.name or Theme.mutedCode .. "nothing"))
+	local message = self:GetMessage(row)
+	if message then
+		DrawString(x + padding, y + titleHeight + 8, "LEFT", 16, "VAR", (row.state == "FAILED" and Theme.badCode or "^7") .. message)
+	end
+	if not better[1] then
+		return
+	end
+
+	local cursorX, cursorY = GetCursorPos()
+	local areaY, areaHeight = y + titleHeight, scroll.height
+	SetViewport(x + 1, areaY, width - 2, areaHeight)
+	for index, result in ipairs(better) do
+		local top = (index - 1) * resultHeight - scroll.offset
+		Theme:Set("lineSoft")
+		DrawImage(nil, padding, top, width - padding * 2, 1)
+		local textWidth = width - padding * 2 - 72 - 96 - 6 - 20
+		local price = result.amount and result.amount .. " " .. result.currency or "no price"
+		local priceWidth = DrawStringWidth(16, "VAR", price) + 14
+		DrawString(padding, top + 10, "LEFT", 16, "VAR", colorCodes[result.item.rarity] .. cutText(result.item.name, 16, textWidth - priceWidth))
+		DrawString(padding + textWidth, top + 10, "RIGHT_X", 16, "VAR", colorCodes.CURRENCY .. price)
+		local line = describeGain(result.gain)
+		if result.gain.short then
+			line = line .. "   " .. Theme.badCode .. "needs " .. table.concat(result.gain.short, ", ")
+		end
+		DrawString(padding, top + 33, "LEFT", 16, "VAR", line)
+		if cursorX >= x and cursorX < x + padding + textWidth and cursorY >= areaY and cursorY < areaY + areaHeight and cursorY >= areaY + top and cursorY < areaY + top + resultHeight then
+			self.hoveredItem = { item = result.item, x = x + padding, y = areaY + top, width = textWidth, height = resultHeight }
+		end
+	end
+	SetViewport()
+end
+
+function UpgradesTabClass:Draw(viewPort, inputEvents)
+	self.x = viewPort.x
+	self.y = viewPort.y
+	self.width = viewPort.width
+	self.height = viewPort.height
+	local search = self.search
+	local controls = self.controls
+
+	search:FetchLeagues()
+	if search:IsSignedIn() and not self.ratesRequested then
+		self.ratesRequested = true
+		search:FetchRates()
+	end
+	if search.leagues and controls.league.list ~= search.leagues then
+		controls.league:SetList(search.leagues)
+	end
+	if search.league then
+		controls.league.selIndex = isValueInArray(search.leagues, search.league) or 1
+	end
+	local rows = search:GetRows()
+	if not isValueInArray(rows, self.row) then
+		self.row = rows[1]
+	end
+
+	local clicked = false
+	self:ProcessControlsInput(inputEvents, viewPort)
+	for _, event in ipairs(inputEvents) do
+		if event.type == "KeyDown" and event.key == "LEFTBUTTON" and not controls.league.dropped and not controls.currency.dropped then
+			clicked = true
+		elseif event.type == "KeyUp" and isMouseInRegion(viewPort) then
+			local scroll = GetCursorPos() < self.x + margin + listWidth and controls.listScroll or controls.resultScroll
+			if scroll:IsScrollDownKey(event.key) then
+				scroll:Scroll(1)
+			elseif scroll:IsScrollUpKey(event.key) then
+				scroll:Scroll(-1)
+			end
+		end
+	end
+
+	main:DrawBackground(viewPort)
+	DrawString(self.x + margin, self.y + 14, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Find upgrades")
+	DrawString(self.x + margin, self.y + 46, "LEFT", 16, "VAR", "^7Searches the official trade site for gear and jewels that raise your numbers the most.")
+	DrawString(self.x + margin + 222, self.y + 117, "LEFT", 16, "VAR", self:GetStatus())
+	self:DrawList(rows, viewPort)
+	if clicked and self.hoveredRow and not main.popups[1] then
+		self.row = self.hoveredRow
+		controls.resultScroll:SetOffset(0)
+	end
+	self:DrawResults(viewPort)
+	self:DrawControls(viewPort)
+
+	if main.popups[1] or controls.league.dropped or controls.currency.dropped or controls.sort.dropped then
+		return
+	end
+	local hovered = self.hoveredItem
+	if hovered then
+		SetDrawLayer(nil, 100)
+		self.tooltip:Clear()
+		self.build.itemsTab:AddItemTooltip(self.tooltip, hovered.item, self.row.slot)
+		self.tooltip:Draw(hovered.x, hovered.y, hovered.width, hovered.height, viewPort)
+		SetDrawLayer(nil, 0)
+	elseif self.hoveredRow and self.hoveredRow.slot.nodeId then
+		-- Where on the tree this socket is
+		local size = 240
+		local cursorY = select(2, GetCursorPos())
+		itemSlotHelper.DrawViewer(self.build.itemsTab, self.hoveredRow.slot.nodeId, self.x + margin + listWidth + 6, m_floor(math.max(self.y + 8, math.min(cursorY - size / 2, self.y + self.height - size - 8))), size, size)
+	end
+end
+
+return UpgradesTabClass

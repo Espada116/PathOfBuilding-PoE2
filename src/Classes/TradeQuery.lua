@@ -507,7 +507,7 @@ Highest Weight - Displays the order retrieved from trade]]
 		return #self.controls.league.list > 1
 	end
 
-	if self.pbRealm == "" then
+	if self.pbRealm == "" or not self.realmDropList then
 		self:UpdateRealms()
 	end
 
@@ -811,6 +811,10 @@ end
 
 -- Method to set the notice message in upper right of PoB Trader pane
 function TradeQueryClass:SetNotice(notice_control, msg)
+	-- The Upgrades tab uses this class without its window
+	if not notice_control then
+		return
+	end
 	if msg:find("No Matching Results") then
 		msg = colorCodes.WARNING .. msg
 	elseif msg:find("Error") then
@@ -1108,6 +1112,87 @@ function TradeQueryClass:FilterToSafeItems(itemEntries, slotName)
 	end
 	return itemsSafe
 end
+
+--- Gives found items the quality, runes and anoint they would have on the character
+---@param itemsSafe table[] From FilterToSafeItems. Changed in place.
+---@param slotName string
+---@param augmentBehaviour string? "Copy Current", "Keep" or "Remove"
+---@param anointBehaviour string?
+function TradeQueryClass:PrepareItems(itemsSafe, slotName, augmentBehaviour, anointBehaviour)
+	for i, _ in ipairs(itemsSafe) do
+		local item = new("Item"):Item(itemsSafe[i].item_string)
+		-- assume the user will add quality if they buy the item
+		if item.base then
+			item:NormaliseQuality()
+			itemsSafe[i].item_string = item:BuildRaw()
+		end
+	end
+
+	if augmentBehaviour == "Copy Current" or anointBehaviour == "Copy Current" then
+		for i, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[i].item_string)
+			-- avoid interacting with badly parsed stuff
+			if item.base and item.type then
+				self.itemsTab:CopyAnointsAndAugments(item, true, true, slotName)
+				itemsSafe[i].item_string = item:BuildRaw()
+			end
+		end
+	elseif augmentBehaviour == "Remove" then
+		for item_idx, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[item_idx].item_string)
+			-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
+			local validRunes = self.itemsTab:GetValidRunesForItem(item)
+			for rune_idx, _ in ipairs(item.runes or {}) do
+				if not self.itemsTab:IsSocketBoundRune(item, item.runes[rune_idx], validRunes) then
+					item.runes[rune_idx] = "None"
+				end
+			end
+			item:UpdateRunes()
+			itemsSafe[item_idx].item_string = item:BuildRaw()
+		end
+	elseif anointBehaviour == "Remove" then
+		for i, _ in ipairs(itemsSafe) do
+			local item = new("Item"):Item(itemsSafe[i].item_string)
+			item.enchantModLines = {}
+			itemsSafe[i].item_string = item:BuildRaw()
+		end
+	end
+	return itemsSafe
+end
+
+--- Opens the trade site on one found item, or copies the message to its seller
+---@param itemResult table
+---@param lastQuery string The query that found it
+---@return string opened "WHISPER" or "SITE"
+function TradeQueryClass:OpenPurchase(itemResult, lastQuery)
+	if itemResult.whisper and (itemResult.priceType ~= "~b/o") then
+		Copy(itemResult.whisper)
+		return "WHISPER"
+	else
+		local exactQuery = dkjson.decode(lastQuery)
+		-- use trade sum to get the specific item. both min and max
+		-- weight on site uses floats but only shows integer in the api
+		-- e.g. weight of 172.3 shows up as 172 in the api
+		if exactQuery.query.stats[1].type == "weight" then
+			exactQuery.query.stats[1].value = { min = floor(itemResult.weight, 1) - 1, max = round(itemResult.weight, 1) + 1 }
+		end
+		-- also apply trader name. this should make false positives
+		-- extremely unlikely. this doesn't seem to take up a filter slot
+		exactQuery.query.filters = exactQuery.query.filters or { }
+		exactQuery.query.filters.trade_filters = exactQuery.query.filters.trade_filters or { filters = { } }
+		exactQuery.query.filters.trade_filters.filters = exactQuery.query.filters.trade_filters.filters or { }
+		exactQuery.query.filters.trade_filters.filters.account = { input = itemResult.trader }
+
+		local exactQueryStr = dkjson.encode(exactQuery.query)
+
+		local encodedUrl = self.tradeQueryRequests:buildUrl(self.hostName .. "trade2/search", self.pbRealm ~= "" and self.pbRealm or nil, self.pbLeague) .. "/" .. tradeHelpers.B64GzipEncode(exactQueryStr)
+
+		Copy(encodedUrl)
+		OpenURL(encodedUrl)
+		return "SITE"
+	end
+end
+
 -- Method to generate pane elements for each item slot
 function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, row_vertical_padding, row_height)
 	local controls = self.controls
@@ -1159,44 +1244,7 @@ function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, ro
 
 					local selectedSlot = getSelectedSlot()
 					local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
-					for i, _ in ipairs(itemsSafe) do
-						local item = new("Item"):Item(itemsSafe[i].item_string)
-						-- assume the user will add quality if they buy the item
-						if item.base then
-							item:NormaliseQuality()
-							itemsSafe[i].item_string = item:BuildRaw()
-						end
-					end
-
-					if self.tradeQueryGenerator.lastAugmentBehaviour == "Copy Current" or self.tradeQueryGenerator.lastAnointBehaviour == "Copy Current" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							-- avoid interacting with badly parsed stuff
-							if item.base and item.type then
-								self.itemsTab:CopyAnointsAndAugments(item, true, true, context.slotTbl.slotName)
-								itemsSafe[i].item_string = item:BuildRaw()
-							end
-						end
-					elseif self.tradeQueryGenerator.lastAugmentBehaviour == "Remove" then
-						for item_idx, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[item_idx].item_string)
-							-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
-							local validRunes = self.itemsTab:GetValidRunesForItem(item)
-							for rune_idx, _ in ipairs(item.runes or {}) do
-								if not self.itemsTab:IsSocketBoundRune(item, item.runes[rune_idx], validRunes) then
-									item.runes[rune_idx] = "None"
-								end
-							end
-							item:UpdateRunes()
-							itemsSafe[item_idx].item_string = item:BuildRaw()
-						end
-					elseif self.tradeQueryGenerator.lastAnointBehaviour == "Remove" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							item.enchantModLines = {}
-							itemsSafe[i].item_string = item:BuildRaw()
-						end
-					end
+					self:PrepareItems(itemsSafe, context.slotTbl.slotName, self.tradeQueryGenerator.lastAugmentBehaviour, self.tradeQueryGenerator.lastAnointBehaviour)
 
 					self.resultTbl[context.row_idx] = itemsSafe
 					self:UpdateControlsWithItems(context.row_idx)
@@ -1392,30 +1440,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 
 		end, function()
 			local itemResult = self.itemIndexTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
-			if  itemResult.whisper and (itemResult.priceType ~= "~b/o") then
-				Copy(itemResult.whisper)
-			else
-				local exactQuery = dkjson.decode(self.lastQueries[row_idx])
-				-- use trade sum to get the specific item. both min and max
-				-- weight on site uses floats but only shows integer in the api
-				-- e.g. weight of 172.3 shows up as 172 in the api
-				if exactQuery.query.stats[1].type == "weight" then
-					exactQuery.query.stats[1].value = { min = floor(itemResult.weight, 1) - 1, max = round(itemResult.weight, 1) + 1 }
-				end
-				-- also apply trader name. this should make false positives
-				-- extremely unlikely. this doesn't seem to take up a filter slot
-				exactQuery.query.filters = exactQuery.query.filters or { }
-				exactQuery.query.filters.trade_filters = exactQuery.query.filters.trade_filters or { filters = { } }
-				exactQuery.query.filters.trade_filters.filters = exactQuery.query.filters.trade_filters.filters or { }
-				exactQuery.query.filters.trade_filters.filters.account = { input = itemResult.trader }
-
-				local exactQueryStr = dkjson.encode(exactQuery.query)
-
-				local encodedUrl = s_format("https://www.pathofexile.com/trade2/search/%s/%s", self.pbLeague, tradeHelpers.B64GzipEncode(exactQueryStr))
-
-				Copy(encodedUrl)
-				OpenURL(encodedUrl)
-			end
+			self:OpenPurchase(itemResult, self.lastQueries[row_idx])
 		end)
 
 	controls["whisperButton" .. row_idx].tooltipFunc = function(tooltip)

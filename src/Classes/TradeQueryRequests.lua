@@ -449,9 +449,9 @@ function TradeQueryRequestsClass:FetchResultBlock(url, callback)
 				local pseudoMod = trade_entry.item.pseudoMods and trade_entry.item.pseudoMods[1]
 				local pseudoModLine = pseudoMod and (pseudoMod.description or pseudoMod)
 				table.insert(items, {
-					amount = trade_entry.listing.price.amount,
-					currency = trade_entry.listing.price.currency,
-					priceType = trade_entry.listing.price.type,
+					amount = trade_entry.listing.price and trade_entry.listing.price.amount,
+					currency = trade_entry.listing.price and trade_entry.listing.price.currency,
+					priceType = trade_entry.listing.price and trade_entry.listing.price.type,
 					item_string = table.concat(rawLines, "\n"),
 					whisper = trade_entry.listing.whisper,
 					trader = trade_entry.listing.account.name,

@@ -382,6 +382,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		{ id = "modeParty", mode = "PARTY", label = "Party", key = "Ctrl+7", desc = "Auras, curses and buffs from other players" },
 		{ id = "modeCompare", mode = "COMPARE", label = "Compare", key = "Ctrl+8", desc = "Put this build next to another one" },
 		{ id = "modeGuide", mode = "GUIDE", label = "Guide", key = "Ctrl+9", desc = "See what you still need to match a Mobalytics guide" },
+		{ id = "modeUpgrades", mode = "UPGRADES", label = "Upgrades", key = "Ctrl+G", desc = "Find better gear and jewels on the trade site" },
 		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
 	}) do
 		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, tab.label, function()
@@ -394,7 +395,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		control.style = "TAB"
 		control.textHeight = 16
 		control.width = function()
-			return DrawStringWidth(16, "VAR", tab.label) + (main.screenW < 1400 and 14 or 26)
+			return DrawStringWidth(16, "VAR", tab.label) + (main.screenW < 1400 and 9 or 24)
 		end
 		control.locked = function() return self.viewMode == tab.mode end
 		control.tooltipFunc = function(tooltip)
@@ -570,6 +571,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.breakdownIndex = nil
 	self.compareTab = new("CompareTab"):CompareTab(self)
 	self.guideTab = new("GuideTab"):GuideTab(self)
+	self.upgradesTab = new("UpgradesTab"):UpgradesTab(self)
 	-- Used for pinned calculation panes
 	self.overlayPanes = { }
 
@@ -585,6 +587,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		["Calcs"] = self.calcsTab,
 		["Import"] = self.importTab,
 		["Guide"] = self.guideTab,
+		["Upgrades"] = self.upgradesTab,
 	}
 	self.legacyLoaders = { -- Special loaders for legacy sections
 		["Spec"] = self.treeTab,
@@ -1322,6 +1325,7 @@ function buildMode:ResetModFlags()
 	self.notesTab:ResetModFlags()
 	self.partyTab:ResetModFlags()
 	self.guideTab.modFlag = false
+	self.upgradesTab.modFlag = false
 	self.configTab.modFlag = false
 	self.treeTab.modFlag = false
 	self.treeTab.searchFlag = false
@@ -1381,6 +1385,8 @@ function buildMode:OnFrame(inputEvents)
 					self.viewMode = "COMPARE"
 				elseif event.key == "9" then
 					self.viewMode = "GUIDE"
+				elseif event.key == "g" then
+					self.viewMode = "UPGRADES"
 				end
 			end
 		elseif event.type == "KeyUp" and event.key == "LEFTBUTTON" and self.controls.pointDisplay:IsMouseInBounds() then
@@ -1501,6 +1507,8 @@ function buildMode:OnFrame(inputEvents)
 		self.compareTab:Draw(tabViewPort, inputEvents)
 	elseif self.viewMode == "GUIDE" then
 		self.guideTab:Draw(tabViewPort, inputEvents)
+	elseif self.viewMode == "UPGRADES" then
+		self.upgradesTab:Draw(tabViewPort, inputEvents)
 	end
 
 	-- Draw overlay panes on top of all tab content (last = topmost)
@@ -1510,7 +1518,7 @@ function buildMode:OnFrame(inputEvents)
 		end
 	end
 
-	self.unsaved = self.modFlag or self.guideTab.modFlag or self.notesTab.modFlag or self.partyTab.modFlag or self.configTab.modFlag or self.treeTab.modFlag or self.treeTab.searchFlag or self.spec.modFlag or self.skillsTab.modFlag or self.itemsTab.modFlag or self.calcsTab.modFlag
+	self.unsaved = self.modFlag or self.guideTab.modFlag or self.upgradesTab.modFlag or self.notesTab.modFlag or self.partyTab.modFlag or self.configTab.modFlag or self.treeTab.modFlag or self.treeTab.searchFlag or self.spec.modFlag or self.skillsTab.modFlag or self.itemsTab.modFlag or self.calcsTab.modFlag
 
 	SetDrawLayer(5)
 
@@ -2873,7 +2881,7 @@ function buildMode:SaveDB(fileName)
 
 	-- Call on all savers to save their data in their respective sections
 	for elem, saver in pairsSortByKey(self.savers) do
-		if saver ~= self.guideTab or self.guideTab.link then
+		if (saver ~= self.guideTab or self.guideTab.link) and (saver ~= self.upgradesTab or self.upgradesTab:HasSettings()) then
 			local node = { elem = elem }
 			saver:Save(node)
 			t_insert(dbXML, node)
