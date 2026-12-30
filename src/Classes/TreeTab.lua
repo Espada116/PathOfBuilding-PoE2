@@ -34,7 +34,7 @@ end
 
 -- Space for the label to the left of the "Highlight best passives" box
 local heatMapLabelWidth = 172
-local viewButtons = { "viewAllocated", "viewWhole", "viewZoomIn", "viewZoomOut" }
+local viewButtons = { "viewAllocated", "viewWhole", "viewZoomIn", "viewZoomOut", "viewHideGuide" }
 
 ---@class TreeTab: ControlHost
 local TreeTabClass = newClass("TreeTab", "ControlHost")
@@ -150,6 +150,13 @@ function TreeTabClass:TreeTab(build)
 		end
 	end)
 	self.controls.viewZoomOut.tooltipText = "^7Zoom out. You can also scroll, or press Page Down."
+	self.controls.viewHideGuide = new("ButtonControl"):ButtonControl({ "RIGHT", self.controls.viewZoomOut, "LEFT" }, { -4, 0, 100, 24 }, "Hide guide", function()
+		self.guideSpec = nil
+	end)
+	self.controls.viewHideGuide.shown = function()
+		return self.guideSpec ~= nil
+	end
+	self.controls.viewHideGuide.tooltipText = "^7Your guide is drawn on top of your tree.\nGreen: still to take. Red: yours, but not in the guide. Blue: in another weapon set or with another jewel."
 	for _, name in ipairs(viewButtons) do
 		self.controls[name].textHeight = 16
 	end
@@ -511,7 +518,7 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 	self.anchorView.x = treeViewPort.x + treeViewPort.width - 8
 	self.anchorView.y = treeViewPort.y + 8
 	self.viewer.cursorBlocked = self:IsMouseOverViewButtons() or self.build.controls.firstSteps:IsMouseOver()
-	self.viewer.compareSpec = self.isComparing and self.specList[self.activeCompareSpec] or nil
+	self.viewer.compareSpec = self.guideSpec or self.isComparing and self.specList[self.activeCompareSpec] or nil
 	self.build.calcsTab.pathPowerWanted = self.controls.powerReportList.shown
 	self.viewer:Draw(self.build, treeViewPort, inputEvents)
 	self.viewer.cursorBlocked = nil

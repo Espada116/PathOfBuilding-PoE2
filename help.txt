@@ -18,6 +18,8 @@ Ctrl + 4	Jump to calcs tab
 Ctrl + 5	Jump to config tab
 Ctrl + 6	Jump to notes tab
 Ctrl + 7	Jump to party tab
+Ctrl + 8	Jump to compare tab
+Ctrl + 9	Jump to guide tab
 Ctrl + I	Jump to import tab
 Ctrl + A	Select all
 Ctrl + C	Copy

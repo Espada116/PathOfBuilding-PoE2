@@ -368,6 +368,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		{ id = "modeNotes", mode = "NOTES", label = "Notes", key = "Ctrl+6", desc = "Free text saved with the build" },
 		{ id = "modeParty", mode = "PARTY", label = "Party", key = "Ctrl+7", desc = "Auras, curses and buffs from other players" },
 		{ id = "modeCompare", mode = "COMPARE", label = "Compare", key = "Ctrl+8", desc = "Put this build next to another one" },
+		{ id = "modeGuide", mode = "GUIDE", label = "Guide", key = "Ctrl+9", desc = "See what you still need to match a Mobalytics guide" },
 		{ id = "modeImport", mode = "IMPORT", label = "Import / Export", key = "Ctrl+I", desc = "Bring in a character or build, or share this one" },
 	}) do
 		local control = new("ButtonControl"):ButtonControl(lastTab and { "LEFT", lastTab, "RIGHT" } or nil, { lastTab and 0 or Theme.sideBarWidth, lastTab and 0 or Theme.headerHeight, 0, Theme.tabBarHeight - 1 }, tab.label, function()
@@ -380,7 +381,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		control.style = "TAB"
 		control.textHeight = 16
 		control.width = function()
-			return DrawStringWidth(16, "VAR", tab.label) + (main.screenW < 1280 and 14 or 26)
+			return DrawStringWidth(16, "VAR", tab.label) + (main.screenW < 1400 and 14 or 26)
 		end
 		control.locked = function() return self.viewMode == tab.mode end
 		control.tooltipFunc = function(tooltip)
@@ -555,6 +556,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	-- ensure that we don't refer to outdated calc tab sections
 	self.breakdownIndex = nil
 	self.compareTab = new("CompareTab"):CompareTab(self)
+	self.guideTab = new("GuideTab"):GuideTab(self)
 	-- Used for pinned calculation panes
 	self.overlayPanes = { }
 
@@ -569,6 +571,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		["Skills"] = self.skillsTab,
 		["Calcs"] = self.calcsTab,
 		["Import"] = self.importTab,
+		["Guide"] = self.guideTab,
 	}
 	self.legacyLoaders = { -- Special loaders for legacy sections
 		["Spec"] = self.treeTab,
@@ -1305,6 +1308,7 @@ function buildMode:ResetModFlags()
 	self.modFlag = false
 	self.notesTab:ResetModFlags()
 	self.partyTab:ResetModFlags()
+	self.guideTab.modFlag = false
 	self.configTab.modFlag = false
 	self.treeTab.modFlag = false
 	self.treeTab.searchFlag = false
@@ -1362,6 +1366,8 @@ function buildMode:OnFrame(inputEvents)
 					self.viewMode = "PARTY"
 				elseif event.key == "8" then
 					self.viewMode = "COMPARE"
+				elseif event.key == "9" then
+					self.viewMode = "GUIDE"
 				end
 			end
 		elseif event.type == "KeyUp" and event.key == "LEFTBUTTON" and self.controls.pointDisplay:IsMouseInBounds() then
@@ -1480,6 +1486,8 @@ function buildMode:OnFrame(inputEvents)
 		self.calcsTab:Draw(tabViewPort, inputEvents)
 	elseif self.viewMode == "COMPARE" then
 		self.compareTab:Draw(tabViewPort, inputEvents)
+	elseif self.viewMode == "GUIDE" then
+		self.guideTab:Draw(tabViewPort, inputEvents)
 	end
 
 	-- Draw overlay panes on top of all tab content (last = topmost)
@@ -1489,7 +1497,7 @@ function buildMode:OnFrame(inputEvents)
 		end
 	end
 
-	self.unsaved = self.modFlag or self.notesTab.modFlag or self.partyTab.modFlag or self.configTab.modFlag or self.treeTab.modFlag or self.treeTab.searchFlag or self.spec.modFlag or self.skillsTab.modFlag or self.itemsTab.modFlag or self.calcsTab.modFlag
+	self.unsaved = self.modFlag or self.guideTab.modFlag or self.notesTab.modFlag or self.partyTab.modFlag or self.configTab.modFlag or self.treeTab.modFlag or self.treeTab.searchFlag or self.spec.modFlag or self.skillsTab.modFlag or self.itemsTab.modFlag or self.calcsTab.modFlag
 
 	SetDrawLayer(5)
 
@@ -2852,9 +2860,11 @@ function buildMode:SaveDB(fileName)
 
 	-- Call on all savers to save their data in their respective sections
 	for elem, saver in pairsSortByKey(self.savers) do
-		local node = { elem = elem }
-		saver:Save(node)
-		t_insert(dbXML, node)
+		if saver ~= self.guideTab or self.guideTab.link then
+			local node = { elem = elem }
+			saver:Save(node)
+			t_insert(dbXML, node)
+		end
 	end
 
 	-- Compose the XML
