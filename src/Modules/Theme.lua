@@ -18,7 +18,7 @@ end
 ---@class Theme
 Theme = {
 	-- Total width of the side bar with the numbers, including its border
-	sideBarWidth = 312,
+	sideBarWidth = 280,
 	-- The font of headings and large numbers (Figtree)
 	headingFont = "FONTIN SC ITALIC",
 	colors = {

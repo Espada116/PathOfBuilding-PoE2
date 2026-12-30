@@ -232,7 +232,7 @@ function BuildSummaryClass:Draw(viewPort)
 		Theme:Set("muted")
 		DrawString(cellX + 2, y + 4, "LEFT", 14, "VAR", cell.label)
 		Theme:Set("text")
-		DrawString(cellX + 2, y + 18, "LEFT", 34, Theme.headingFont, shorten(cell.value))
+		DrawString(cellX + 2, y + 19, "LEFT", 32, Theme.headingFont, shorten(cell.value))
 	end
 
 	-- Resource pools

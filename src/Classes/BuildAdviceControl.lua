@@ -214,8 +214,11 @@ function BuildAdviceClass:Draw(viewPort)
 		Theme:Set(entry.problem and "bad" or "accent")
 		DrawImage(nil, x + 10, rowY + 7, 6, 6)
 		local modeWidth = DrawStringWidth(14, "VAR", entry.modeName)
-		DrawString(x + 24, rowY + 3, "LEFT", 14, "VAR", "^7"..fit(entry.text, 14, width - 46 - modeWidth))
-		DrawString(x + width - 10, rowY + 3, "RIGHT_X", 14, "VAR", (hovered and "^7" or Theme.mutedCode)..entry.modeName)
+		DrawString(x + 22, rowY + 3, "LEFT", 14, "VAR", "^7"..fit(entry.text, 14, width - 28))
+		-- The page it leads to, when there's room. The tooltip says it too.
+		if DrawStringWidth(14, "VAR", entry.text) + modeWidth + 44 <= width then
+			DrawString(x + width - 10, rowY + 3, "RIGHT_X", 14, "VAR", (hovered and "^7" or Theme.mutedCode)..entry.modeName)
+		end
 		rowY = rowY + rowHeight
 	end
 	if self:HasMoreRow() then

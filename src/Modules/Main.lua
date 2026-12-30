@@ -393,7 +393,7 @@ function main:Shutdown()
 end
 
 -- The pages are laid out for a window of about this size
-local fitWidth, fitHeight = 1600, 860
+local fitWidth, fitHeight = 1840, 960
 
 -- How much bigger than normal everything should be drawn in a window of this many pixels, in percent
 function main:GetFittingScale(width, height, systemPercent)

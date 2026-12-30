@@ -162,13 +162,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			if self.viewMode == "HOME" then
 				return self.homeTab:GetButtonWidth(name), 42
 			end
-			return self.controls.updateCharacter:IsShown() and 96 or 147, 26
+			return self.controls.updateCharacter:IsShown() and 85 or 131, 26
 		end
 	end
 
 	-- Controls: top of the side bar, with who the character is
 	self.anchorSideBar = new("Control"):Control(nil, { function() return self:GetNavWidth() + 6 end, 12, 0, 0 })
-	self.controls.buildName = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 0, 296, 26 })
+	self.controls.buildName = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 0, 264, 26 })
 	self.controls.buildName.Draw = function(control)
 		local x, y = control:GetPos()
 		local width, height = control:GetSize()
@@ -190,7 +190,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	end
 
 	-- Passive points, one labelled counter for each pool
-	self.controls.pointDisplay = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 122, 300, 36 })
+	self.controls.pointDisplay = new("Control"):Control({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 122, 268, 36 })
 	self.controls.pointDisplay.pools = { }
 	function self.controls.pointDisplay.GetHoveredPool(control)
 		if not control:IsShown() then
@@ -240,7 +240,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			SetDrawLayer(nil, 0)
 		end
 	end
-	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 68, 62, 22 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
+	self.controls.levelScalingButton = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 68, 54, 22 }, self.characterLevelAutoMode and "Auto" or "Manual", function()
 		self.characterLevelAutoMode = not self.characterLevelAutoMode
 		self.controls.levelScalingButton.label = self.characterLevelAutoMode and "Auto" or "Manual"
 		self.configTab:BuildModList()
@@ -253,7 +253,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		tooltip:AddLine(16, self.characterLevelAutoMode and "^7Level follows the number of passive points you have spent" or "^7Level is set by hand")
 		tooltip:AddLine(14, Theme.mutedCode..(self.characterLevelAutoMode and "Click to set it yourself" or "Click to work it out from your passive points"))
 	end
-	self.controls.characterLevel = new("EditControl"):EditControl({ "LEFT", self.controls.levelScalingButton, "RIGHT" }, { 6, 0, 116, 22 }, "", "Level", "%D", 3, function(buf)
+	self.controls.characterLevel = new("EditControl"):EditControl({ "LEFT", self.controls.levelScalingButton, "RIGHT" }, { 6, 0, 104, 22 }, "", "Lvl", "%D", 3, function(buf)
 		self.characterLevel = m_min(m_max(tonumber(buf) or 1, 1), 100)
 		self.configTab:BuildModList()
 		self.modFlag = true
@@ -290,7 +290,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			end
 		end
 	end
-	self.controls.classDrop = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.characterLevel, "RIGHT" }, { 6, 0, 110, 22 }, nil, function(index, value)
+	self.controls.classDrop = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.characterLevel, "RIGHT" }, { 6, 0, 98, 22 }, nil, function(index, value)
 		if value.classId ~= self.spec.curClassId then
 			if self.spec:CountAllocNodes() == 0 or self.spec:IsClassConnected(value.classId) then
 				self.spec:SelectClass(value.classId)
@@ -317,13 +317,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			end
 		end
 	end)
-	self.controls.ascendDrop = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.levelScalingButton, "BOTTOMLEFT" }, { 0, 4, 147, 22 }, nil, function(index, value)
+	self.controls.ascendDrop = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.levelScalingButton, "BOTTOMLEFT" }, { 0, 4, 131, 22 }, nil, function(index, value)
 		self.spec:SelectAscendClass(value.ascendClassId)
 		self.spec:AddUndoState()
 		self.spec:SetWindowTitleWithBuildClass()
 		self.buildFlag = true
 	end)
-	self.controls.buildLoadouts = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.ascendDrop, "RIGHT" }, { 6, 0, 147, 22 }, {}, function(index, value)
+	self.controls.buildLoadouts = new("DropDownControl"):DropDownControl({ "LEFT", self.controls.ascendDrop, "RIGHT" }, { 6, 0, 131, 22 }, {}, function(index, value)
 		if value == "^7^7Loadouts:" or value == "^7^7-----" then
 			self.controls.buildLoadouts:SetSel(1)
 			return
@@ -404,8 +404,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		lastTab = control
 	end
 	-- Skills
-	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 166, 300, 14 }, "^7Main Skill:")
-	self.controls.mainSocketGroup = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillLabel, "BOTTOMLEFT" }, { -2, 4, 300, 20 }, nil, function(index, value)
+	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 2, 166, 268, 14 }, "^7Main Skill:")
+	self.controls.mainSocketGroup = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillLabel, "BOTTOMLEFT" }, { -2, 4, 268, 20 }, nil, function(index, value)
 		self.mainSocketGroup = index
 		self.modFlag = true
 		self.buildFlag = true
@@ -417,13 +417,13 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 			self.skillsTab:AddSocketGroupTooltip(tooltip, socketGroup)
 		end
 	end
-	self.controls.mainSkill = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSocketGroup, "BOTTOMLEFT" }, { 0, 3, 300, 20 }, nil, function(index, value)
+	self.controls.mainSkill = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSocketGroup, "BOTTOMLEFT" }, { 0, 3, 268, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		mainSocketGroup.mainActiveSkill = index
 		self.modFlag = true
 		self.buildFlag = true
 	end)
-	self.controls.statSet = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkill, "BOTTOMLEFT", true }, { 0, 3, 300, 20 }, nil, function(index, value)
+	self.controls.statSet = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkill, "BOTTOMLEFT", true }, { 0, 3, 268, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		local srcInstance = mainSocketGroup.displaySkillList[mainSocketGroup.mainActiveSkill].activeEffect.srcInstance
 		srcInstance.statSet = srcInstance.statSet or { }
@@ -431,7 +431,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.modFlag = true
 		self.buildFlag = true
 	end)
-	self.controls.mainSkillPart = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.statSet, "BOTTOMLEFT", true }, { 0, 3, 300, 20 }, nil, function(index, value)
+	self.controls.mainSkillPart = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.statSet, "BOTTOMLEFT", true }, { 0, 3, 268, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		local srcInstance = mainSocketGroup.displaySkillList[mainSocketGroup.mainActiveSkill].activeEffect.srcInstance
 		srcInstance.skillPart = index
@@ -462,7 +462,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.modFlag = true
 		self.buildFlag = true
 	end)
-	self.controls.mainSkillMinion = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMineCountLabel, "BOTTOMLEFT", true }, { 0, 3, 178, 20 }, nil, function(index, value)
+	self.controls.mainSkillMinion = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMineCountLabel, "BOTTOMLEFT", true }, { 0, 3, 146, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		local srcInstance = mainSocketGroup.displaySkillList[mainSocketGroup.mainActiveSkill].activeEffect.srcInstance
 		if value.itemSetId then
@@ -509,14 +509,14 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.mainSkillBeastLibrary = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.mainSkillMinion, "RIGHT" }, { 2, 0, 120, 18 }, "Manage Beasts...", function()
 		self:OpenSpectreLibrary("beast")
 	end)
-	self.controls.mainSkillMinionSkill = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMinion, "BOTTOMLEFT", true }, { 0, 2, 300, 20 }, nil, function(index, value)
+	self.controls.mainSkillMinionSkill = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMinion, "BOTTOMLEFT", true }, { 0, 2, 268, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		local srcInstance = mainSocketGroup.displaySkillList[mainSocketGroup.mainActiveSkill].activeEffect.srcInstance
 		srcInstance.skillMinionSkill = index
 		self.modFlag = true
 		self.buildFlag = true
 	end)
-	self.controls.mainSkillMinionSkillStatSet = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMinionSkill, "BOTTOMLEFT", true }, { 0, 2, 300, 20 }, nil, function(index, value)
+	self.controls.mainSkillMinionSkillStatSet = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillMinionSkill, "BOTTOMLEFT", true }, { 0, 2, 268, 20 }, nil, function(index, value)
 		local mainSocketGroup = self.skillsTab.socketGroupList[self.mainSocketGroup]
 		local srcInstance = mainSocketGroup.displaySkillList[mainSocketGroup.mainActiveSkill].activeEffect.srcInstance
 		srcInstance.skillMinionSkillStatSetIndexLookup = srcInstance.skillMinionSkillStatSetIndexLookup or { }
@@ -526,8 +526,8 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.buildFlag = true
 	end)
 	self.controls.statBoxAnchor = new("Control"):Control({ "TOPLEFT", self.controls.mainSkillMinionSkillStatSet, "BOTTOMLEFT", true }, { 0, 2, 0, 0 })
-	self.controls.summary = new("BuildSummaryControl"):BuildSummaryControl({ "TOPLEFT", self.controls.statBoxAnchor, "BOTTOMLEFT" }, { 0, 6, 300, 172 }, self)
-	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 300, 20 }, function()
+	self.controls.summary = new("BuildSummaryControl"):BuildSummaryControl({ "TOPLEFT", self.controls.statBoxAnchor, "BOTTOMLEFT" }, { 0, 6, 268, 172 }, self)
+	self.controls.damageDetails = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.controls.summary, "TOPLEFT" }, { 0, 60, 268, 20 }, function()
 		return self.viewMode == "HOME" and "?" or "What does this DPS count?"
 	end, function()
 		damageDetails.Open(self)
@@ -537,7 +537,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.controls.damageDetails.shown = function()
 		return self.controls.summary:IsShown()
 	end
-	self.controls.statBox = new("TextListControl"):TextListControl({ "TOPLEFT", self.controls.summary, "BOTTOMLEFT" }, { 0, 4, 304, 0 }, { { x = 4, align = "LEFT" }, { x = 278, align = "RIGHT_X" } })
+	self.controls.statBox = new("TextListControl"):TextListControl({ "TOPLEFT", self.controls.summary, "BOTTOMLEFT" }, { 0, 4, 272, 0 }, { { x = 4, align = "LEFT" }, { x = 246, align = "RIGHT_X" } })
 	self.controls.statBox.style = "PLAIN"
 	self.controls.statBox.height = function(control)
 		local x, y = control:GetPos()
@@ -552,7 +552,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self:SetDisplayStat(hoveredLine, true)
 	end
 	-- Problems and suggestions
-	self.controls.warnings = new("BuildAdviceControl"):BuildAdviceControl({ "TOPLEFT", self.controls.statBox, "BOTTOMLEFT", true }, { 0, 4, 300, 0 }, self)
+	self.controls.warnings = new("BuildAdviceControl"):BuildAdviceControl({ "TOPLEFT", self.controls.statBox, "BOTTOMLEFT", true }, { 0, 4, 268, 0 }, self)
 	self.controls.warnings.shown = false
 	self.controls.firstSteps = new("FirstStepsControl"):FirstStepsControl(self)
 
@@ -1379,7 +1379,7 @@ end
 
 --- The width of the menu with the pages. The names go below the pictures where the page needs the room.
 function buildMode:GetNavWidth()
-	return main.screenW >= (self.viewMode == "HOME" and 1500 or 1800) and 196 or 80
+	return main.screenW >= (self.viewMode == "HOME" and 1500 or 2300) and 196 or 80
 end
 
 function buildMode:GetNavRowHeight()
@@ -2556,14 +2556,14 @@ function buildMode:AddDisplayStatList(statList, actor, actorName)
 							if skillData.skillPart then
 								t_insert(statBoxList, {
 									height = 14,
-									align = "CENTER_X", x = 140,
+									align = "CENTER_X", x = 124,
 									"^8"..skillData.skillPart,
 								})
 							end
 							if skillData.source then
 								t_insert(statBoxList, {
 									height = 14,
-									align = "CENTER_X", x = 140,
+									align = "CENTER_X", x = 124,
 									colorCodes.WARNING.."from " ..skillData.source,
 								})
 							end
@@ -2724,13 +2724,13 @@ function buildMode:RefreshStatList()
 	if self.calcsTab.mainEnv.player.mainSkill.infoMessage then
 			if #self.calcsTab.mainEnv.player.mainSkill.infoMessage > 40 then
 				for line in string.gmatch(self.calcsTab.mainEnv.player.mainSkill.infoMessage, "([^:]+)") do
-					t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, colorCodes.CUSTOM .. line})
+					t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, colorCodes.CUSTOM .. line})
 				end
 			else
-				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, colorCodes.CUSTOM .. self.calcsTab.mainEnv.player.mainSkill.infoMessage})
+				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, colorCodes.CUSTOM .. self.calcsTab.mainEnv.player.mainSkill.infoMessage})
 			end
 		if self.calcsTab.mainEnv.player.mainSkill.infoMessage2 then
-			t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, "^8" .. self.calcsTab.mainEnv.player.mainSkill.infoMessage2})
+			t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, "^8" .. self.calcsTab.mainEnv.player.mainSkill.infoMessage2})
 		end
 	end
 	if self.calcsTab.mainEnv.minion then
@@ -2739,13 +2739,13 @@ function buildMode:RefreshStatList()
 			-- Split the line if too long
 			if #self.calcsTab.mainEnv.minion.mainSkill.infoMessage > 40 then
 				for line in string.gmatch(self.calcsTab.mainEnv.minion.mainSkill.infoMessage, "([^:]+)") do
-					t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, colorCodes.CUSTOM .. line})
+					t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, colorCodes.CUSTOM .. line})
 				end
 			else
-				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, colorCodes.CUSTOM .. self.calcsTab.mainEnv.minion.mainSkill.infoMessage})
+				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, colorCodes.CUSTOM .. self.calcsTab.mainEnv.minion.mainSkill.infoMessage})
 			end
 			if self.calcsTab.mainEnv.minion.mainSkill.infoMessage2 then
-				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, "^8" .. self.calcsTab.mainEnv.minion.mainSkill.infoMessage2})
+				t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, "^8" .. self.calcsTab.mainEnv.minion.mainSkill.infoMessage2})
 			end
 		end
 		self:AddDisplayStatList(self.minionDisplayStats, self.calcsTab.mainEnv.minion, "minion")
@@ -2754,7 +2754,7 @@ function buildMode:RefreshStatList()
 	end
 	if self.calcsTab.mainEnv.player.mainSkill.activeEffect.statSet.skillFlags.disable then
 		t_insert(statBoxList, { height = 16, "^7Skill disabled:" })
-		t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 140, self.calcsTab.mainEnv.player.mainSkill.disableReason })
+		t_insert(statBoxList, { height = 14, align = "CENTER_X", x = 124, self.calcsTab.mainEnv.player.mainSkill.disableReason })
 	end
 	self:AddDisplayStatList(self.displayStats, self.calcsTab.mainEnv.player, "player")
 	self:InsertItemWarnings()

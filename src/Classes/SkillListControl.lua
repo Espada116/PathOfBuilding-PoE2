@@ -40,8 +40,8 @@ function SkillListClass:SkillListControl(anchor, rect, skillsTab)
 	self.showRowSeparators = true
 	self.defaultText = "Skills you add will be listed here."
 	self.colList = {
-		{ width = 174 },
-		{ width = 88 },
+		{ width = 184 },
+		{ width = 82 },
 		{ },
 	}
 	self.skillsTab = skillsTab
