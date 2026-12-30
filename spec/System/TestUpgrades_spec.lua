@@ -435,6 +435,38 @@ describe("Upgrades tab", function()
 		assert.is_true(measure(990, 3000).score > 0)
 	end)
 
+	it("tries results on over several frames, and not again when one is put on", function()
+		equip("Rarity: RARE\nMy Bow\nCrude Bow\nImplicits: 0\nAdds 10 to 20 Physical Damage", "Weapon 1")
+		local row = getRow("Weapon 1")
+		search:Search({ row })
+		run()
+		local expected = #search:GetBetter(row, "GAIN")
+		assert.is_true(expected >= 1)
+		row.key, row.better = nil, nil
+		local tried, original = 0, search.GetGain
+		search.GetGain = function(...)
+			tried = tried + 1
+			return original(...)
+		end
+		assert.are.equal(0, #search:GetBetter(row, "GAIN", 0))
+		assert.are.equal(1, tried)
+		for _ = 1, #row.results do
+			search:GetBetter(row, "GAIN", 0)
+		end
+		assert.are.equal(expected, #search:GetBetter(row, "GAIN", 0))
+		assert.are.equal(#row.results, tried)
+
+		search:TryOn(row, row.better[1])
+		runCallback("OnFrame")
+		assert.are.equal(expected, #search:GetBetter(row, "GAIN", 0))
+		assert.are.equal(#row.results, tried)
+		-- Any other change to the build does count
+		build.buildFlag = true
+		runCallback("OnFrame")
+		search:GetBetter(row, "GAIN", 0)
+		assert.is_true(tried > #row.results)
+	end)
+
 	it("remembers the focus and budget with the build", function()
 		assert.is_nil(build:SaveDB("code"):match("<Upgrades"))
 		search.focus = "BOTH"

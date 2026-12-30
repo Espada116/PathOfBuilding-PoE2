@@ -415,6 +415,7 @@ function UpgradeSearch:PickOption(row, option)
 	end
 	row.option = option
 	row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+	row.nextResult = nil
 	if option then
 		self:Search({ row })
 	end
@@ -536,19 +537,32 @@ end
 --- Works out the gains of the results again if the build or the focus changed, and sorts them
 ---@param sortBy string "GAIN", "VALUE" or "PRICE"
 ---@return table[] better The results that beat what the character wears, or all of them for a unique jewel
-function UpgradeSearch:GetBetter(row, sortBy)
+---@param milliseconds number? How long to spend on it now. The list is as it was until all are done.
+function UpgradeSearch:GetBetter(row, sortBy, milliseconds)
 	if not row.results then
 		return { }
 	end
 	local key = self.build.outputRevision .. ":" .. self.focus
 	if row.key ~= key then
-		row.key = key
-		row.better = nil
-		local calcFunc, base = self:GetCalculator(row)
-		for _, result in ipairs(row.results) do
-			result.item = result.item or new("Item"):Item(result.item_string)
-			result.gain = self:GetGain(row, result.item, calcFunc, base)
+		-- Gains are about the item that the character really has, so trying one on doesn't change them
+		if not (row.sameGains and row.keyFocus == self.focus and not row.nextResult) then
+			row.nextResult = 1
+			row.calcFunc, row.calcBase = self:GetCalculator(row)
 		end
+		row.key, row.keyFocus, row.sameGains = key, self.focus, nil
+	end
+	if row.nextResult then
+		local start = GetTime()
+		while row.results[row.nextResult] do
+			local result = row.results[row.nextResult]
+			result.item = result.item or new("Item"):Item(result.item_string)
+			result.gain = self:GetGain(row, result.item, row.calcFunc, row.calcBase)
+			row.nextResult = row.nextResult + 1
+			if milliseconds and GetTime() - start >= milliseconds and row.results[row.nextResult] then
+				return row.better or { }
+			end
+		end
+		row.nextResult, row.calcFunc, row.calcBase, row.better = nil, nil, nil, nil
 	end
 	local rates = self:GetTrade().pbCurrencyConversion[realm]
 	if not row.better or row.sortedBy ~= sortBy or row.sortedRates ~= rates then
@@ -598,6 +612,7 @@ function UpgradeSearch:TryOn(row, result)
 	itemsTab:AddItem(item, true)
 	row.triedOn = { result = result, itemId = item.id }
 	self:Equip(row, item.id)
+	row.sameGains = true
 end
 
 function UpgradeSearch:Equip(row, itemId)
@@ -622,6 +637,7 @@ function UpgradeSearch:PutBack(row)
 		itemsTab:DeleteItem(tried)
 	end
 	row.triedOn = nil
+	row.sameGains = true
 end
 
 --- Opens the trade site on this one item, or copies the message to its seller

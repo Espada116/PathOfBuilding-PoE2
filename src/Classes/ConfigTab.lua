@@ -141,7 +141,9 @@ local fineTuning = {
 	enemyLightningDamage = true, enemyLightningPen = true, enemyColdDamage = true, enemyColdPen = true, enemyFireDamage = true, enemyFirePen = true, enemyChaosDamage = true,
 }
 -- How long to spend on trying options each frame, in milliseconds
-local firstTryTime, laterTryTime = 60, 12
+local firstTryTime, laterTryTime = 30, 1
+-- Later on, only try options when the mouse and keyboard have been still for this long
+local stillTime = 500
 
 ---@class ConfigTab: UndoHandler, ControlHost, Control
 local ConfigTabClass = newClass("ConfigTab", "UndoHandler", "ControlHost", "Control")
@@ -1093,7 +1095,7 @@ end
 
 --- Finds out bit by bit which options matter, again after every change to the build.
 --- While the tab is open options are only added, so that none disappears from under the mouse.
-function ConfigTabClass:UpdateMatters()
+function ConfigTabClass:UpdateMatters(isStill)
 	local build = self.build
 	local now = GetTime()
 	local justOpened = not self.lastDraw or now - self.lastDraw > 1000
@@ -1116,7 +1118,7 @@ function ConfigTabClass:UpdateMatters()
 		end
 	end
 	local trying = self.trying
-	if not trying then
+	if not trying or not trying.first and not isStill then
 		return
 	end
 	local start = GetTime()
@@ -1372,7 +1374,12 @@ function ConfigTabClass:Draw(viewPort, inputEvents)
 		end
 	end
 
-	self:UpdateMatters()
+	-- Trying options takes time, which would show while something moves
+	local cursorX, cursorY = GetCursorPos()
+	if inputEvents[1] or cursorX ~= self.lastCursorX or cursorY ~= self.lastCursorY or self.build.buildFlag then
+		self.lastCursorX, self.lastCursorY, self.lastInput = cursorX, cursorY, GetTime()
+	end
+	self:UpdateMatters(GetTime() - (self.lastInput or 0) >= stillTime)
 	self.tuckedAwayCount = 0
 	for _, varData in ipairs(varList) do
 		if varData.var and self.isTuckedAway(varData) and self.isEligible[varData.var] and self.isEligible[varData.var]() then

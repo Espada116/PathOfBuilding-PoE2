@@ -143,15 +143,26 @@ function PassiveTreeClass:PassiveTree(treeVersion)
 
 	ConPrintf("Loading passive tree assets...")
 	self.assets = self.assets or {}
-	for name, data in pairs(self.assets) do
-		self:LoadImage(data[1], data, "MIPMAP")
+	-- Have all images loading side by side before waiting for the size of any
+	local images = { }
+	for _, data in pairs(self.assets) do
+		self:StartLoadImage(data[1], data, "MIPMAP")
+	end
+	for file in pairs(self.ddsCoords or { }) do
+		images[file] = self:StartLoadImage(file, { }, "CLAMP")
+	end
+	for file in pairs(self.spriteCoords or { }) do
+		images[file] = images[file] or self:StartLoadImage(file, { }, "CLAMP")
+	end
+	for _, data in pairs(self.assets) do
+		data.width, data.height = data.handle:ImageSize()
 	end
 
 	self.ddsMap = { }
 	self.ddsCoords = self.ddsCoords or { }
 	for file, fileInfo in pairs(self.ddsCoords) do
-		local data = { }
-		self:LoadImage(file, data, "CLAMP")
+		local data = images[file]
+		data.width, data.height = data.handle:ImageSize()
 		for name, positionData in pairs(fileInfo) do
 			local asset = {
 				found = data.width > 0,
@@ -164,8 +175,8 @@ function PassiveTreeClass:PassiveTree(treeVersion)
 	self.spriteMap = { }
 	self.spriteCoords = self.spriteCoords or {}
 	for file, fileInfo in pairs(self.spriteCoords) do
-		local data = { }
-		self:LoadImage(file, data, "CLAMP")
+		local data = images[file]
+		data.width, data.height = data.handle:ImageSize()
 		for name, coords in pairs(fileInfo) do
 			self.spriteMap[name] = {
 				found = data.width > 0,
@@ -629,17 +640,18 @@ function PassiveTreeClass:ProcessNode(node)
 	end
 end
 
--- Checks if a given image is present and downloads it from the given URL if it isn't there
-function PassiveTreeClass:LoadImage(imgName, data, ...)
-	local imgFile = io.open("TreeData/"..self.treeVersion.."/"..imgName, "r")
+-- Starts loading an image in the background. Asking for its size waits until that's known.
+function PassiveTreeClass:StartLoadImage(imgName, data, ...)
+	local path = "TreeData/"..self.treeVersion.."/"..imgName
+	local imgFile = io.open(path, "r")
 	if imgFile then
 		imgFile:close()
 	else
 		ConPrintf("Image '%s' not found...", imgName)
 	end
 	data.handle = NewImageHandle()
-	data.handle:Load("TreeData/"..self.treeVersion.."/"..imgName, ...)
-	data.width, data.height = data.handle:ImageSize()
+	data.handle:Load(path, "ASYNC", ...)
+	return data
 end
 
 -- Generate the quad used to render the line between the two given nodes

@@ -316,6 +316,7 @@ function UpgradesTabClass:ForgetResults(keepOptions)
 	self.search:Stop()
 	for _, row in pairs(self.search.rows) do
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+		row.nextResult = nil
 		if not keepOptions then
 			row.options, row.option = nil, nil
 		end
@@ -332,6 +333,7 @@ function UpgradesTabClass:SetKind(kind)
 		row.kind = kind
 		row.options, row.option = nil, nil
 		row.state, row.results, row.better, row.best, row.key, row.errMsg, row.byPrice = nil, nil, nil, nil, nil, nil, nil
+		row.nextResult = nil
 		self.controls.resultScroll:SetOffset(0)
 	end
 end
@@ -508,6 +510,8 @@ function UpgradesTabClass:GetMessage(row)
 		return "The search is open in your browser, with the stats that help you most at the top."
 	elseif row.results and not row.results[1] then
 		return search.budget and "Nothing found for this price. Try to pay a bit more." or "Nothing found."
+	elseif row.results and not row.better then
+		return "Trying them on your character..."
 	elseif row.results and not row.better[1] then
 		return s_format("None of the %d best matches beats what you have.%s", #row.results, search.budget and " Try to pay a bit more." or "")
 	elseif not row.results then
@@ -593,7 +597,7 @@ function UpgradesTabClass:DrawResults(viewPort)
 		scroll:SetContentDimension(0, 1)
 		return
 	end
-	local better = self.search:GetBetter(row, self.controls.sort:GetSelValueByKey("id"))
+	local better = self.search:GetBetter(row, self.controls.sort:GetSelValueByKey("id"), 25)
 	local unique = self.search:GetUnique(row)
 	local resultHeight = self:GetResultHeight()
 	scroll:SetContentDimension(#better * resultHeight, scroll.height)

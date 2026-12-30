@@ -21,7 +21,7 @@ JewelOptions.startPoints = 10
 local smallRadius, veryLargeRadius = 1, 4
 
 local function yieldNow(state)
-	if GetTime() - state.start > 50 then
+	if GetTime() - state.start > 25 then
 		coroutine.yield()
 		state.start = GetTime()
 	end

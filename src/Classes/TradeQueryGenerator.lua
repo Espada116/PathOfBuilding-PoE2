@@ -753,7 +753,7 @@ function TradeQueryGeneratorClass:GenerateModWeights(modsToTest)
 			self.alreadyWeightedMods[entry.tradeMod.id] = true
 
 			local now = GetTime()
-			if now - start > 50 then
+			if now - start > (self.calcContext.options.quiet and 25 or 50) then
 				-- Would be nice to update x/y progress on the popup here, but getting y ahead of time has a cost, and the visual seems to update on a significant delay anyways so it's not very useful
 				coroutine.yield()
 				start = now
@@ -792,7 +792,7 @@ function TradeQueryGeneratorClass:GeneratePassiveNodeWeights(nodesToTest)
 		self.alreadyWeightedMods[entry.tradeMod.id] = true
 
 		local now = GetTime()
-		if now - start > 50 then
+		if now - start > (self.calcContext.options.quiet and 25 or 50) then
 			-- Would be nice to update x/y progress on the popup here, but getting y ahead of time has a cost, and the visual seems to update on a significant delay anyways so it's not very useful
 			coroutine.yield()
 			start = now
