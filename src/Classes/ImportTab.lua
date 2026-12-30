@@ -346,6 +346,9 @@ function ImportTabClass:ImportTab(build)
 			main:OpenConfirmPopup("Replace this build", colorCodes.WARNING.."Everything in this build will be replaced by the shared one.", "Replace", function()
 				self.build:Shutdown()
 				self.build:Init(self.build.dbFileName, self.build.buildName, self.importCodeXML, false, self.importCodeSite and self.controls.importCodeIn.buf or nil)
+				if not self.importCodeSite then
+					self.build.configTab:TickFromSharedBuild()
+				end
 				self.build.viewMode = "TREE"
 			end)
 		elseif self.controls.importCodeMode.selIndex == 3 then
@@ -361,6 +364,9 @@ function ImportTabClass:ImportTab(build)
 			local function openAsNew()
 				self.build:Shutdown()
 				self.build:Init(false, "Imported build", self.importCodeXML, false, self.importCodeSite and self.controls.importCodeIn.buf or nil)
+				if not self.importCodeSite then
+					self.build.configTab:TickFromSharedBuild()
+				end
 				self.build.viewMode = "TREE"
 			end
 			if self.build.unsaved then
@@ -1000,7 +1006,16 @@ end
 function ImportTabClass:DownloadPassiveTree()
 	self:DownloadCharacter(function(charData)
 		self:ImportPassiveTreeAndJewels(charData)
+		self:TickConfigFromImport()
 	end)
+end
+
+-- Ticks the Config options that the imported character backs up, and says so
+function ImportTabClass:TickConfigFromImport()
+	local count = self.build.configTab:TickFromBuild()
+	if count > 0 and type(self.charImportStatus) == "string" then
+		self.charImportStatus = self.charImportStatus .. s_format(" ^7%d Config %s ticked to match.", count, count == 1 and "option" or "options")
+	end
 end
 
 function ImportTabClass:DownloadEverything()
@@ -1012,12 +1027,14 @@ function ImportTabClass:DownloadEverything()
 		if self.charImportStatus:sub(1, #colorCodes.POSITIVE) == colorCodes.POSITIVE then
 			self.charImportStatus = colorCodes.POSITIVE.."Character imported. Look through it in the tabs above."
 		end
+		self:TickConfigFromImport()
 	end)
 end
 
 function ImportTabClass:DownloadItems()
 	self:DownloadCharacter(function(charData)
 		self:ImportItemsAndSkills(charData)
+		self:TickConfigFromImport()
 	end)
 end
 

@@ -619,6 +619,10 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	-- Build calculation output tables
 	self.outputRevision = 1
 	self.calcsTab:BuildOutput()
+	if importLink then
+		self.configTab:TickFromSharedBuild()
+		self.calcsTab:BuildOutput()
+	end
 	self:RefreshStatList()
 	self.buildFlag = false
 

@@ -12,6 +12,7 @@ local s_upper = string.upper
 
 local varList = require("Modules.ConfigOptions")
 local configModBrowser = require("Modules.ConfigModBrowser")
+local configFromBuild = require("Modules.ConfigFromBuild")
 
 ---@class CustomModBlockControl: ControlHost, Control
 local CustomModBlockClass = newClass("CustomModBlockControl", "ControlHost", "Control")
@@ -152,6 +153,10 @@ function ConfigTabClass:ConfigTab(build)
 
 	self.sectionList = { }
 	self.varControls = { }
+	-- Whether each option makes a difference to the build, by option name
+	self.isRelevant = { }
+	-- What already grants each option, by option name
+	self.conditionSources = { }
 
 	self.toggleConfigs = false
 
@@ -219,7 +224,25 @@ function ConfigTabClass:ConfigTab(build)
 		return self.toggleConfigs
 	end
 	self.controls.toggleConfigs.tooltipText = "Every option, including ones that make no difference to this build"
-	self.controls.hint = new("LabelControl"):LabelControl({ "LEFT", self.controls.setManage, "RIGHT" }, { 18, 0, 0, 14 }, Theme.mutedCode .. "Point at an option to see what it would change.")
+	self.controls.tickFromBuild = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.toggleConfigs, "RIGHT" }, { 18, 0, 120, 20 }, "Tick from build", function()
+		self:TickFromBuild(true)
+	end)
+	self.controls.tickFromBuild.tooltipText = "Ticks the options that your passives, items and skills keep active by themselves,\nsuch as charges you gain or a Shock that stays on the enemy.\nThis happens by itself when you import a character.\nKills, being hit and other things that depend on the fight are left to you."
+	self.controls.hint = new("LabelControl"):LabelControl({ "LEFT", self.controls.setManage, "RIGHT" }, { 18, 0, 0, 14 }, function()
+		local count = self:GetTickedFromBuildCount()
+		if count > 0 then
+			return colorCodes.POSITIVE .. "Ticked " .. count .. (count == 1 and " option" or " options") .. " from your build. ^7Point at one to see why."
+		elseif self.nothingToTick then
+			return Theme.mutedCode .. "Your build doesn't keep any of these active by itself. Tick what fits how you play."
+		end
+		return Theme.mutedCode .. "Point at an option to see what it would change."
+	end)
+	self.controls.untickFromBuild = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.hint, "RIGHT" }, { 10, 0, 90, 20 }, "Untick them", function()
+		self:UntickFromBuild()
+	end)
+	self.controls.untickFromBuild.shown = function()
+		return self:GetTickedFromBuildCount() > 0
+	end
 
 	local function isCollapsed(section)
 		return self:IsSectionCollapsed(section)
@@ -340,7 +363,15 @@ function ConfigTabClass:ConfigTab(build)
 			local control
 			if varData.type == "check" then
 				control = new("CheckBoxControl"):CheckBoxControl({ "TOPLEFT", lastSection, "TOPLEFT" }, { 234, 0, 18 }, varData.label, function(state)
-					self.configSets[self.activeConfigSetId].input[varData.var] = state
+					local configSet = self.configSets[self.activeConfigSetId]
+					configSet.input[varData.var] = state
+					-- From here on it's the player's choice, which later imports have to keep
+					if configSet.tickedFromBuild[varData.var] then
+						configSet.tickedFromBuild[varData.var] = nil
+						configSet.keepUnticked[varData.var] = true
+					elseif state then
+						configSet.keepUnticked[varData.var] = nil
+					end
 					self:AddUndoState()
 					self:BuildModList()
 					self.build.buildFlag = true
@@ -407,6 +438,17 @@ function ConfigTabClass:ConfigTab(build)
 				return true
 			end
 
+			if varData.type == "check" then
+				self.isRelevant[varData.var] = function()
+					for _, shownFunc in ipairs(shownFuncs) do
+						if not shownFunc() then
+							return false
+						end
+					end
+					return true
+				end
+			end
+
 			local tooltipFuncs = {}
 			control.tooltipText = function()
 				local out
@@ -419,6 +461,13 @@ function ConfigTabClass:ConfigTab(build)
 				return out
 			end
 
+			if varData.type == "check" then
+				t_insert(tooltipFuncs, function()
+					local configSet = self.configSets[self.activeConfigSetId]
+					local reason = configSet.input[varData.var] and configSet.tickedFromBuild[varData.var]
+					return reason and colorCodes.POSITIVE .. "Ticked from your build" .. (reason ~= "" and ": ^7" .. reason .. "." or ".")
+				end)
+			end
 			if varData.tooltip then
 				t_insert(tooltipFuncs, varData.tooltip)
 			end
@@ -435,6 +484,7 @@ function ConfigTabClass:ConfigTab(build)
 					end
 					return sources
 				end
+				self.conditionSources[varData.var] = conditionSources
 				t_insert(tooltipFuncs, function()
 					local sources = conditionSources()
 					return sources and colorCodes.TIP .. "Already active from: " .. sources
@@ -1001,7 +1051,13 @@ function ConfigTabClass:Load(xml, fileName)
 			end
 		else
 			local configSetId = tonumber(node.attrib.id)
-			self:CreateConfigSet(configSetId, node.attrib.title or "Default")
+			local configSet = self:CreateConfigSet(configSetId, node.attrib.title or "Default")
+			for var in (node.attrib.tickedFromBuild or ""):gmatch("[^,]+") do
+				configSet.tickedFromBuild[var] = ""
+			end
+			for var in (node.attrib.keepUnticked or ""):gmatch("[^,]+") do
+				configSet.keepUnticked[var] = true
+			end
 			self.configSetOrderList[index] = configSetId
 			self.configSets[configSetId].customModsList = {}
 			for _, child in ipairs(node) do
@@ -1069,6 +1125,13 @@ function ConfigTabClass:Save(xml)
 		local configSet = self.configSets[configSetId]
 		local child = { elem = "ConfigSet", attrib = { id = tostring(configSetId), title = configSet.title } }
 		t_insert(xml, child)
+		for _, key in ipairs({ "tickedFromBuild", "keepUnticked" }) do
+			local vars = { }
+			for var in pairsSortByKey(configSet[key]) do
+				t_insert(vars, var)
+			end
+			child.attrib[key] = vars[1] and table.concat(vars, ",")
+		end
 
 		for k, v in pairsSortByKey(configSet.input) do
 			if v ~= self:GetDefaultState(k, type(v)) then
@@ -1399,6 +1462,87 @@ function ConfigTabClass:RestoreUndoState(state)
 	self:BuildModList()
 end
 
+-- How many options are still ticked because the build backs them up
+function ConfigTabClass:GetTickedFromBuildCount()
+	local configSet = self.configSets[self.activeConfigSetId]
+	local count = 0
+	for var in pairs(configSet.tickedFromBuild) do
+		if configSet.input[var] then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+--- Ticks the options that the build keeps active by itself, and unticks those it no longer does.
+--- Options the player has set are kept as they are.
+---@param includeUnticked boolean? Also tick options that the player has unticked before
+---@return integer @Number of options ticked from the build
+function ConfigTabClass:TickFromBuild(includeUnticked)
+	local configSet = self.configSets[self.activeConfigSetId]
+	local input = configSet.input
+	for var in pairs(configSet.tickedFromBuild) do
+		if input[var] then
+			input[var] = nil
+		else
+			-- Undone with Ctrl+Z
+			configSet.keepUnticked[var] = true
+		end
+	end
+	configSet.tickedFromBuild = { }
+	if includeUnticked then
+		configSet.keepUnticked = { }
+	end
+	-- An option can make others matter, such as charges that raise the critical hit chance
+	for _ = 1, 3 do
+		self:BuildModList()
+		self.build.calcsTab:BuildOutput()
+		local ticked = false
+		for var, reason in pairs(configFromBuild.GetOptions(self.build)) do
+			local isUnset = input[var] == nil or includeUnticked and input[var] == false
+			if isUnset and not configSet.keepUnticked[var] and self.isRelevant[var]() and not self.conditionSources[var]() then
+				input[var] = true
+				configSet.tickedFromBuild[var] = reason
+				ticked = true
+			end
+		end
+		if not ticked then
+			break
+		end
+	end
+	local count = self:GetTickedFromBuildCount()
+	self.nothingToTick = count == 0
+	self:UpdateControls()
+	self:BuildModList()
+	self:AddUndoState()
+	self.build.buildFlag = true
+	return count
+end
+
+-- Ticks options for a shared build, unless its author has already set some
+function ConfigTabClass:TickFromSharedBuild()
+	local input = self.configSets[self.activeConfigSetId].input
+	for _, varData in ipairs(varList) do
+		if varData.type == "check" and input[varData.var] ~= nil and input[varData.var] ~= self.defaultState[varData.var] then
+			return
+		end
+	end
+	return self:TickFromBuild()
+end
+
+function ConfigTabClass:UntickFromBuild()
+	local configSet = self.configSets[self.activeConfigSetId]
+	for var in pairs(configSet.tickedFromBuild) do
+		configSet.input[var] = nil
+		configSet.keepUnticked[var] = true
+	end
+	configSet.tickedFromBuild = { }
+	self:UpdateControls()
+	self:BuildModList()
+	self:AddUndoState()
+	self.build.buildFlag = true
+end
+
 function ConfigTabClass:OpenConfigSetManagePopup()
 	main:OpenPopup(370, 290, "Manage Config Sets", {
 		new("ConfigSetListControl"):ConfigSetListControl(nil, { 0, 50, 350, 200 }, self),
@@ -1409,7 +1553,7 @@ function ConfigTabClass:OpenConfigSetManagePopup()
 end
 
 function ConfigTabClass:CreateConfigSet(configSetId, title)
-	local configSet = { id = configSetId, title = title, input = {}, placeholder = {}, customModsList = { { title = "Default", enabled = true, text = "" } } }
+	local configSet = { id = configSetId, title = title, input = {}, placeholder = {}, tickedFromBuild = {}, keepUnticked = {}, customModsList = { { title = "Default", enabled = true, text = "" } } }
 	if not configSetId then
 		configSet.id = #self.configSets + 1
 	end
