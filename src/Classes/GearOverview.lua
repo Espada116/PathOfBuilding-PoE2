@@ -65,8 +65,8 @@ end
 function GearOverviewClass:Draw(rows, x, y, width, height)
 	self.x, self.y, self.width, self.height = x, y, width, height
 	local scroll = self.tab.controls.resultScroll
-	DrawString(x + padding, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "What each item gives you")
-	DrawString(x + padding, y + 36, "LEFT", 16, "VAR", width < 640 and "^7How much you would lose without it, weakest first." or "^7How much you would lose without it. The top ones give you the least, so start looking there.")
+	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "What each item gives you")
+	DrawString(x + padding, y + 36, "LEFT", 16, "VAR", "^7How much you would lose without it. The top ones give you the least, so start looking there.")
 	if not self.search:UpdateWorth(rows, 20) then
 		self.rows = { }
 		scroll:SetContentDimension(0, 1)
@@ -77,10 +77,8 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 	self.rows = rows
 	scroll:SetContentDimension(#rows * rowHeight, scroll.height)
 	local rightX = width - padding - (scroll:IsShown() and scroll.enabled and 14 or 0) - buttonWidth
-	-- In a small window the names need the space more than the bars do
-	local isNarrow = width < 640
-	local poolX, columnWidth = rightX - (isNarrow and 16 or 28), isNarrow and 58 or 96
-	local dpsX = poolX - columnWidth - (isNarrow and 12 or 20)
+	local poolX, columnWidth = rightX - 28, 96
+	local dpsX = poolX - columnWidth - 20
 	DrawString(x + dpsX, y + 68, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "DPS")
 	DrawString(x + poolX, y + 68, "RIGHT_X", 14, "VAR", Theme.mutedCode .. "Hit pool")
 
@@ -111,17 +109,14 @@ function GearOverviewClass:Draw(rows, x, y, width, height)
 		if row.worth then
 			if isFirst then
 				isFirst = false
-				local tagX = textX + DrawStringWidth(14, "VAR", row.label) + 12
-				if tagX + DrawStringWidth(14, "VAR", "Gives least") <= textX + textWidth then
-					DrawString(tagX, top + 27, "LEFT", 14, "VAR", Theme.accentCode .. "Gives least")
-				end
+				DrawString(textX + DrawStringWidth(14, "VAR", row.label) + 12, top + 27, "LEFT", 14, "VAR", Theme.giltCode .. "Gives least")
 			end
 			for column, value in ipairs({ row.worth.dps, row.worth.pool }) do
 				local columnX = column == 1 and dpsX or poolX
 				DrawString(columnX, top + 11, "RIGHT_X", 16, "VAR", describe(value))
 				Theme:Set("line")
 				DrawImage(nil, columnX - columnWidth, top + 34, columnWidth, 3)
-				Theme:Set(value < 0 and "bad" or "accent")
+				Theme:Set(value < 0 and "bad" or "gilt")
 				DrawImage(nil, columnX - columnWidth, top + 34, m_min(m_max(m_abs(value), 0), 100) / 100 * columnWidth, 3)
 			end
 		end

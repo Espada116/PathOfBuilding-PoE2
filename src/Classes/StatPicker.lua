@@ -278,7 +278,7 @@ function StatPickerClass:DrawList(x, y, width, height)
 			if canTick then
 				Theme:Set(hovered and not overMust and "lineHover" or "line")
 				DrawImage(nil, padding, top + 6, 16, 16)
-				Theme:Set(ticked and "accent" or "field")
+				Theme:Set(ticked and "gilt" or "field")
 				DrawImage(nil, padding + 1, top + 7, 14, 14)
 				if ticked then
 					Theme:Set("canvas")
@@ -303,7 +303,7 @@ function StatPickerClass:DrawList(x, y, width, height)
 			DrawString(dpsX, top + 6, "RIGHT_X", 16, "VAR", describe(stat.gain.dps))
 			DrawString(poolX, top + 6, "RIGHT_X", 16, "VAR", describe(stat.gain.pool))
 			if isMust or hovered then
-				DrawString(mustX, top + 7, "RIGHT_X", 14, "VAR", (overMust and "^7" or isMust and Theme.accentCode or Theme.mutedCode) .. "Must")
+				DrawString(mustX, top + 7, "RIGHT_X", 14, "VAR", (overMust and "^7" or isMust and Theme.giltCode or Theme.mutedCode) .. "Must")
 			end
 		end
 	end
@@ -317,7 +317,7 @@ end
 function StatPickerClass:DrawMusts(x, y)
 	local tab, row, controls = self.tab, self.tab.row, self.tab.controls
 	local sideX, sideY = x + self.sideX + padding, y + self:GetSideY()
-	DrawString(sideX, sideY, "LEFT", 18, Theme.headingFont, Theme.headingCode .. "Must have")
+	DrawString(sideX, sideY, "LEFT", 18, "FONTIN SC", Theme.giltCode .. "Must have")
 	local musts = row.musts or { }
 	DrawString(sideX, sideY + 24, "LEFT", 14, "VAR", Theme.mutedCode .. (musts[1] and "Only items with at least this much" or "Click Must next to a stat to require it"))
 	local labelWidth = self.width - self.sideX - padding * 2 - 26 - 82 - 10
@@ -351,7 +351,7 @@ function StatPickerClass:DrawTooltip(tooltip, viewPort)
 	tooltip:AddSeparator(8)
 	tooltip:AddLine(14, s_format("^7An average roll (%g) %s what you have gives %s DPS^7 and %s hit pool^7.", stat.value, row.wearsUnique and "on an otherwise empty one instead of" or "on top of", describe(stat.gain.dps):gsub("%-$", "no"), describe(stat.gain.pool):gsub("%-$", "no")))
 	if hovered.isMust then
-		tooltip:AddLine(14, Theme.accentCode .. (upgradeStats.GetMust(row, stat.ids[1]) and "Click to no longer require it" or "Click to only list items that have it"))
+		tooltip:AddLine(14, Theme.giltCode .. (upgradeStats.GetMust(row, stat.ids[1]) and "Click to no longer require it" or "Click to only list items that have it"))
 	end
 	tooltip:Draw(hovered.x, hovered.y, self.sideX - 40, rowHeight, viewPort)
 end

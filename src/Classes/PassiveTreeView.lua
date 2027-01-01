@@ -1351,7 +1351,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			local size = 140 * scale / self.zoom ^ 0.2
 			if node == self.searchCurrentNode then
 				-- The match that was just jumped to stands out from the rest
-				Theme:Set("accent")
+				Theme:Set("gilt")
 				size = size * 1.6
 			else
 				SetDrawColor(rgbColor[1], rgbColor[2], rgbColor[3])

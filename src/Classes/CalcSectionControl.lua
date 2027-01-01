@@ -613,7 +613,7 @@ function CalcSectionClass:DrawContent(drawX, startLineY, drawWidth, actor, viewP
 								end
 
 								if not isOverlay and self.calcsTab.displayData == colData then
-									Theme:Set("accent")
+									Theme:Set("gilt")
 									DrawImage(nil, cellX + 1, cellY, cellW - 2, cellH)
 									Theme:SetOr(rowData.bgCol, "field")
 									DrawImage(nil, cellX + 3, cellY + 1, cellW - 4, cellH - 2)

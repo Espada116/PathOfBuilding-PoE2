@@ -167,7 +167,7 @@ Ctrl+right-click adds it to Full DPS or takes it out.]]
 		local title = self.displayGroup.gemList[1] and self.displayGroup.displayLabel or ""
 		return "^7" .. (title:match("%S") and title or "New skill")
 	end)
-	self.controls.groupTitle.font = Theme.headingFont
+	self.controls.groupTitle.font = "FONTIN SC"
 	local function isMainGroup()
 		return self.socketGroupList[self.build.mainSocketGroup] == self.displayGroup
 	end

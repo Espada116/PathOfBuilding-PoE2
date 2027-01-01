@@ -117,7 +117,7 @@ function ItemCheckClass:Draw(x, y, width, height)
 			self.checked = checked or self.checked
 		end
 	end
-	DrawString(x + padding, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. "Check an item")
+	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. "Check an item")
 	DrawString(x + padding, y + 34, "LEFT", 16, "VAR", "^7In the game, hold the mouse over an item and press Ctrl+C. Then paste it here to see what it would do for you.")
 	if self.errMsg then
 		DrawString(x + padding, y + bodyTop, "LEFT", 16, "VAR", Theme.badCode .. self.errMsg)

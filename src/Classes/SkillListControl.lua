@@ -40,8 +40,8 @@ function SkillListClass:SkillListControl(anchor, rect, skillsTab)
 	self.showRowSeparators = true
 	self.defaultText = "Skills you add will be listed here."
 	self.colList = {
-		{ width = 184 },
-		{ width = 82 },
+		{ width = 176 },
+		{ width = 74 },
 		{ },
 	}
 	self.skillsTab = skillsTab
@@ -107,7 +107,7 @@ function SkillListClass:GetRowValue(column, index, socketGroup)
 	else
 		local status = { }
 		if self.skillsTab.build.mainSocketGroup == index then
-			t_insert(status, Theme.accentCode .. "Main")
+			t_insert(status, Theme.giltCode .. "Main")
 		end
 		if not socketGroup.enabled then
 			t_insert(status, Theme.mutedCode .. "Off")

@@ -620,7 +620,7 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 		DrawImage(nil, 0, topY, width, rowHeight - 1)
 	end
 	if self.view == "OVERVIEW" then
-		Theme:Set("accent")
+		Theme:Set("gilt")
 		DrawImage(nil, 0, topY, 3, rowHeight - 1)
 	end
 	DrawString(padding, topY + 13, "LEFT", 16, "VAR", "^7What each item gives you")
@@ -638,7 +638,7 @@ function UpgradesTabClass:DrawList(rows, viewPort)
 			DrawImage(nil, 0, rowY, width, rowHeight - 1)
 		end
 		if picked then
-			Theme:Set("accent")
+			Theme:Set("gilt")
 			DrawImage(nil, 0, rowY, 3, rowHeight - 1)
 		end
 		local tag
@@ -716,7 +716,7 @@ function UpgradesTabClass:AddOptionTooltip(option)
 			self.tooltip:AddSeparator(6)
 		end
 		for _, notable in ipairs(option.notables) do
-			self.tooltip:AddLine(16, Theme.mutedCode .. (notable.isNew and "Take " or "") .. notable.from .. ((notable.isNew and ", which" or "") .. " becomes ") .. Theme.accentCode .. notable.to.dn)
+			self.tooltip:AddLine(16, Theme.mutedCode .. (notable.isNew and "Take " or "") .. notable.from .. ((notable.isNew and ", which" or "") .. " becomes ") .. Theme.giltCode .. notable.to.dn)
 			for _, line in ipairs(notable.to.sd or { }) do
 				self.tooltip:AddLine(14, colorCodes.MAGIC .. line)
 			end
@@ -738,7 +738,7 @@ function UpgradesTabClass:AddOptionTooltip(option)
 	end)
 	self.tooltip:Clear()
 	for _, node in ipairs(nodes) do
-		self.tooltip:AddLine(16, (node.type == "Normal" and "^7" or Theme.accentCode) .. node.dn)
+		self.tooltip:AddLine(16, (node.type == "Normal" and "^7" or Theme.giltCode) .. node.dn)
 		for _, line in ipairs(node.sd or { }) do
 			self.tooltip:AddLine(14, colorCodes.MAGIC .. line)
 		end
@@ -813,7 +813,7 @@ function UpgradesTabClass:DrawResults(rows)
 	local unique = self.search:GetUnique(row)
 	local resultHeight = self:GetResultHeight()
 	scroll:SetContentDimension(#better * resultHeight, scroll.height)
-	DrawString(x + padding, y + 10, "LEFT", 20, Theme.headingFont, Theme.headingCode .. row.label .. (row.option and "^7  " .. row.option.label or ""))
+	DrawString(x + padding, y + 10, "LEFT", 20, "FONTIN SC", Theme.giltCode .. row.label .. (row.option and "^7  " .. row.option.label or ""))
 	local worn = self.search:IsTriedOn(row) and "Trying on: " or "You have: "
 	DrawString(x + padding, y + 34, "LEFT", 16, "VAR", "^7" .. worn .. (row.item and colorCodes[row.item.rarity] .. row.item.name or Theme.mutedCode .. "nothing"))
 	local message = self:GetMessage(row)
@@ -922,7 +922,7 @@ function UpgradesTabClass:Draw(viewPort, inputEvents)
 	end
 
 	main:DrawBackground(viewPort)
-	DrawString(self.x + margin, self.y + 14, "LEFT", 24, Theme.headingFont, Theme.headingCode .. "Find upgrades")
+	DrawString(self.x + margin, self.y + 14, "LEFT", 24, "FONTIN SC", Theme.giltCode .. "Find upgrades")
 	DrawString(self.x + margin, self.y + 46, "LEFT", 16, "VAR", "^7See which of your items gives you least, then search the official trade site for one that raises your numbers.")
 	DrawString(self.x + margin + 222, self.y + 117, "LEFT", 16, "VAR", self:GetStatus())
 	self:DrawList(rows, viewPort)

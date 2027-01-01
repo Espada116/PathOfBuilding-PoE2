@@ -257,12 +257,14 @@ function DropDownClass:Draw(viewPort, noTooltip)
 	local dropExtra = self.dropHeight + 4
 	scrollBar:SetContentDimension(lineHeight * self:GetDropCount(), self.dropHeight)
 	local dropY = self.dropUp and y - dropExtra or y + height
+	Theme:Box(x, y, width, height, not enabled and "panel" or (mOver and not self.dropped) and "hover" or "field", Theme:Outline(enabled, mOver or self.dropped))
 	if enabled and self.borderFunc and not (mOver or self.dropped) then
 		SetDrawColor(self.borderFunc())
-	else
-		Theme:Set(Theme:Outline(enabled, mOver or self.dropped))
+		DrawImage(nil, x + 1, y, width - 2, 1)
+		DrawImage(nil, x + 1, y + height - 1, width - 2, 1)
+		DrawImage(nil, x, y + 1, 1, height - 2)
+		DrawImage(nil, x + width - 1, y + 1, 1, height - 2)
 	end
-	Theme:Outlined(m_floor(x), m_floor(y), width, height, not enabled and "panel" or (mOver and not self.dropped) and "hover" or "field")
 	Theme:Set(not enabled and "disabled" or (mOver or self.dropped) and "text" or "muted")
 	main:DrawArrow(x + width - height/2, y + height/2, height * 0.45, height * 0.3, "DOWN")
 	if self.dropped then

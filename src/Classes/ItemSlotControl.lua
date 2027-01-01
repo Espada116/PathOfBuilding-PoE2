@@ -51,7 +51,7 @@ function ItemSlotClass:ItemSlotControl(anchor, x, y, itemsTab, slotName, slotLab
 	self.controls.editButton.tooltipText = "View and change this item (E)"
 	if data.buildFileInventorySlotMap[slotName] then
 		self.controls.noteButton = new("ButtonControl"):ButtonControl({"LEFT",self.controls.editButton,"RIGHT"}, {2, 0, 36, 20}, function()
-			return (self.note and self.note ~= "" and Theme.accentCode or "") .. "Note"
+			return (self.note and self.note ~= "" and Theme.giltCode or "") .. "Note"
 		end, function()
 			local item = itemsTab.items[self.selItemId]
 			main:OpenNoteEditPopup(self.slotName, self.note or "", function(note)

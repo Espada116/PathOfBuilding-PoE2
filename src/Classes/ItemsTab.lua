@@ -419,7 +419,7 @@ function ItemsTabClass:ItemsTab(build)
 	if main.portraitMode then
 		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPRIGHT", self.lastSlot, "BOTTOMRIGHT" }, { 0, 0, 360, 308 }, self, true)
 	else
-		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPLEFT", self.controls.setManage, "TOPRIGHT" }, { 46, 20, 360, 308 }, self, true)
+		self.controls.itemList = new("ItemListControl"):ItemListControl({ "TOPLEFT", self.controls.setManage, "TOPRIGHT" }, { 62, 20, 360, 308 }, self, true)
 	end
 
 	-- Database selector
@@ -471,16 +471,16 @@ function ItemsTabClass:ItemsTab(build)
 		self:EditDisplayItemText()
 	end)
 	self.controls.displayItemTip = new("LabelControl"):LabelControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 8, 100, 16 },
-[[^x9FD3DEFrom the game
+[[^xDDB56BFrom the game
 ^7Point at the item in game and press Ctrl+C,
 then come back here and press Ctrl+V.
 
-^x9FD3DEFrom the lists on the left
+^xDDB56BFrom the lists on the left
 ^7Ctrl+click an item to equip it, or drag it to a slot.
 Add Shift to use the second ring or weapon slot.
 Double-click an item to look at it or change it first.
 
-^x9FD3DEFrom scratch
+^xDDB56BFrom scratch
 ^7Use the buttons above.]])
 	self.controls.sharedItemList = new("SharedItemListControl"):SharedItemListControl({ "TOPLEFT", self.controls.craftDisplayItem, "BOTTOMLEFT" }, { 0, 236, 340, 308 }, self, true)
 
@@ -1692,7 +1692,7 @@ function ItemsTabClass:Draw(viewPort, inputEvents)
 	if main.portraitMode then
 		self.controls.itemList:SetAnchor("TOPRIGHT", self.lastSlot, "BOTTOMRIGHT", 0, 40)
 	else
-		self.controls.itemList:SetAnchor("TOPLEFT", self.controls.setManage, "TOPRIGHT", 46, 20)
+		self.controls.itemList:SetAnchor("TOPLEFT", self.controls.setManage, "TOPRIGHT", 62, 20)
 	end
 	self.controls.craftDisplayItem:SetAnchor("TOPLEFT", main.portraitMode and self.controls.setManage or self.controls.itemList, "TOPRIGHT", 20, main.portraitMode and 0 or -20)
 	self.anchorDisplayItem:SetAnchor("TOPLEFT", main.portraitMode and self.controls.setManage or self.controls.itemList, "TOPRIGHT", 20, main.portraitMode and 0)
@@ -4432,7 +4432,7 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 	-- Show flavour text:
 	if flavourText then
 		for _, line in ipairs(flavourText) do
-			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN ITALIC")
+			tooltip:AddLine(fontSizeBig, colorCodes.UNIQUE .. line, "FONTIN SC ITALIC")
 		end
 		tooltip:AddSeparator(14)
 	end

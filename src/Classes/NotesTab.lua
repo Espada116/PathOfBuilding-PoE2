@@ -18,9 +18,7 @@ function NotesTabClass:NotesTab(build)
 	self.showColorCodes = false
 
 	-- A row of colors, then the text
-	local function buttonWidth()
-		return self.width and self.width < 920 and 56 or 64
-	end
+	local buttonWidth = 64
 	self.controls.colorLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self, "TOPLEFT" }, { 16, 14, 0, 14 }, Theme.mutedCode .. "Color")
 	local lastControl = self.controls.colorLabel
 	for _, color in ipairs({

@@ -72,6 +72,7 @@ describe("Home tab", function()
 		local tooltip = new("Tooltip"):Tooltip()
 		build.treeTab.viewer:AddNodeTooltip(tooltip, notables[1], build)
 		assert.is_true(#tooltip.lines > 1)
+		home.showNames = true
 		runCallback("OnFrame")
 		home:OpenPassive(notables[1])
 		assert.are.equal("TREE", build.viewMode)

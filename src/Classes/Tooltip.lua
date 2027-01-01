@@ -146,7 +146,7 @@ function TooltipClass:Clear(clearUpdateParams)
 	self.center = false
 	self.maxWidth = nil
 	self.minWidth = nil
-	self.color = Theme.colors.line
+	self.color = { 0.5, 0.3, 0 }
 	t_insert(self.blocks, { height = 0 })
 end
 
@@ -281,7 +281,7 @@ function TooltipClass:AddBuildPlannerNote(size, text, prefix)
 				local coversLineEnd = closeBrace - 1 == finish and endsLine or text:sub(closeBrace, closeBrace) == "\n"
 				if not newColour and coversLineStart and coversLineEnd then
 					local font, lineSize
-					if tag == "b" then font = "VAR BOLD" elseif tag == "i" then font = "FONTIN ITALIC" elseif tag == "r" then font = false end
+					if tag == "b" then font = "VAR BOLD" elseif tag == "i" then font = "FONTIN SC ITALIC" elseif tag == "r" then font = false end
 					if tag == "s" then lineSize = m_floor(size * 0.75 + 0.5) elseif tag == "m" then lineSize = size elseif tag == "l" then lineSize = m_floor(size * 1.25 + 0.5) end
 					if font ~= nil or lineSize then
 						local line = 1
@@ -645,18 +645,9 @@ function TooltipClass:Draw(x, y, w, h, viewPort)
 
 	self.drawnBounds = { x = ttX, y = ttY, width = totalDrawWidth, height = maxColumnHeight }
 	-- background shading currently must be drawn before text lines.  API change will allow something like the commented lines below
+	SetDrawColor(0.03, 0.045, 0.06, .97)
 	--SetDrawLayer(nil, GetDrawLayer() - 5)
-	if columns == 1 then
-		if type(self.color) == "string" then
-			SetDrawColor(self.color)
-		else
-			SetDrawColor(unpack(self.color))
-		end
-		Theme:Outlined(ttX, ttY, totalDrawWidth, maxColumnHeight, "bar", 4)
-	else
-		Theme:Set("bar")
-		DrawImage(nil, ttX, ttY + BORDER_WIDTH, totalDrawWidth - BORDER_WIDTH, maxColumnHeight - 2 * BORDER_WIDTH)
-	end
+	DrawImage(nil, ttX, ttY + BORDER_WIDTH, totalDrawWidth - BORDER_WIDTH, maxColumnHeight - 2 * BORDER_WIDTH)
 	--SetDrawLayer(nil, GetDrawLayer())
 	SetDrawColor(1, 1, 1)
 
@@ -848,17 +839,15 @@ function TooltipClass:Draw(x, y, w, h, viewPort)
 		SetDrawColor(unpack(self.color))
 	end
 
-	-- draw vertical borders, accounting for separate extra column width. A single column has its border already
-	for i = 0, columns > 1 and columns or -1 do
+	-- draw vertical borders, accounting for separate extra column width
+	for i = 0, columns do
 		local extraColXOffset = i > 0 and ttW + ((i - 1) * extraColumnWidth) or 0
 		local currentX = ttX + extraColXOffset
 		DrawImage(nil, currentX - BORDER_WIDTH * math.ceil(i^2 / (i^2 + 1)), ttY, BORDER_WIDTH, maxColumnHeight)
 	end
 	-- draw horizontal borders
-	if columns > 1 then
-		DrawImage(nil, ttX, ttY, totalDrawWidth, BORDER_WIDTH) -- top
-		DrawImage(nil, ttX, ttY + maxColumnHeight - BORDER_WIDTH, totalDrawWidth, BORDER_WIDTH) -- bottom
-	end
+	DrawImage(nil, ttX, ttY, totalDrawWidth, BORDER_WIDTH) -- top
+	DrawImage(nil, ttX, ttY + maxColumnHeight - BORDER_WIDTH, totalDrawWidth, BORDER_WIDTH) -- bottom
 
 	-- draw child tooltips for item skills. these are placed directly to the right of the main
 	-- tooltip, growing downwards, unless they would go outside the viewport, in which case they

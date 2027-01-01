@@ -17,12 +17,15 @@ function SectionClass:Draw()
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
 	SetDrawLayer(nil, -10)
-	Theme:Box(x, y - 12, width, height + 12, "panel")
+	Theme:Box(x, y, width, height, "panel", "lineSoft")
 	SetDrawLayer(nil, 0)
 	local label = self:GetProperty("label")
 	if not label or label == "" then
 		return
 	end
-	Theme:Set("text")
-	DrawString(x + 12, y - 8, "LEFT", 16, Theme.headingFont, label)
+	local labelWidth = DrawStringWidth(16, "FONTIN SC", label)
+	Theme:Set("panel")
+	DrawImage(nil, x + 7, y - 9, labelWidth + 10, 18)
+	Theme:Set("gilt")
+	DrawString(x + 12, y - 8, "LEFT", 16, "FONTIN SC", label)
 end

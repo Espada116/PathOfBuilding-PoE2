@@ -106,7 +106,7 @@ function main:Init()
 	self.defaultItemAffixQuality = 0.5
 	self.defaultItemQuality = 20
 	self.showTitlebarName = true
-	self.dpiScaleOverridePercent = 0
+	self.dpiScaleOverridePercent = GetDPIScaleOverridePercent and GetDPIScaleOverridePercent() or 0
 	self.showWarnings = true
 	self.slotOnlyTooltips = true
 	self.migrateAugments = true
@@ -215,69 +215,39 @@ function main:Init()
 		self.defaultItemAffixQuality = saved
 	end
 
-	self.anchorMain = new("Control"):Control(nil, { 6, 0, 0, 0 })
-	self.anchorMain.x = function()
-		return self.mode == "BUILD" and 0 or 6
-	end
+	self.anchorMain = new("Control"):Control(nil, { 4, 0, 0, 0 })
 	self.anchorMain.y = function()
-		return self.screenH - 6
+		return self.screenH - 4
 	end
-	-- In a build these are at the bottom of the menu, side by side or below each other as its width allows
-	local function place(wide, narrow, other)
-		return function()
-			if self.mode ~= "BUILD" then
-				return other
-			end
-			return self.modes.BUILD:GetNavWidth() > 120 and wide or narrow
-		end
-	end
-	local function style()
-		return self.mode == "BUILD" and "QUIET" or nil
-	end
-	self.controls.options = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-8, -26, 0), 68, place(28, 24, 20) }, "Options", function()
+	self.controls.options = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, 0, 68, 20 }, "Options", function()
 		self:OpenOptionsPopup()
 	end)
-	self.controls.options.style = style
-	self.controls.options.textHeight = function()
-		return self.mode == "BUILD" and self.modes.BUILD:GetNavWidth() <= 120 and 14 or 16
-	end
-	self.controls.about = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(114, 6, 72), place(-8, -2, 0), 68, place(28, 24, 20) }, function()
-		return self.mode == "BUILD" and launch.versionNumber or "About"
-	end, function()
+	self.controls.about = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 72, 0, 68, 20 }, "About", function()
 		self:OpenAboutPopup()
 	end)
-	self.controls.about.style = style
-	self.controls.about.textHeight = self.controls.options.textHeight
-	self.controls.about.tooltipText = "^7About this program and what has changed"
-	self.controls.applyUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-40, -52, -24), place(168, 68, 140), 24 }, "^x50E050Update", function()
+	self.controls.applyUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -24, 140, 20 }, "^x50E050Update Ready", function()
 		self:OpenUpdatePopup()
 	end)
-	self.controls.applyUpdate.textHeight = 14
 	self.controls.applyUpdate.shown = function()
 		return launch.updateAvailable and launch.updateAvailable ~= "none"
 	end
-	self.controls.checkUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { place(14, 6, 0), place(-40, -52, -24), place(168, 68, 140), 24 }, "", function()
+	self.controls.checkUpdate = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -24, 140, 20 }, "", function()
 		launch:CheckForUpdate()
 	end)
-	self.controls.checkUpdate.textHeight = 14
 	self.controls.checkUpdate.shown = function()
 		return not launch.devMode and (not launch.updateAvailable or launch.updateAvailable == "none")
 	end
 	self.controls.checkUpdate.label = function()
-		return launch.updateCheckRunning and launch.updateProgress or place("Check for update", "Update?", "Check for update")()
+		return launch.updateCheckRunning and launch.updateProgress or "Check for Update"
 	end
 	self.controls.checkUpdate.enabled = function()
 		return not launch.updateCheckRunning
 	end
 	self.controls.forkLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -26, 0, 16 }, "")
-	self.controls.forkLabel.shown = function()
-		return self.mode ~= "BUILD"
-	end
 	self.controls.forkLabel.label = function()
 		return "^8PoB Community Fork"
 	end
 	self.controls.versionLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -2, 0, 16 }, "")
-	self.controls.versionLabel.shown = self.controls.forkLabel.shown
 	self.controls.versionLabel.label = function()
 		return "^8Version: "..launch.versionNumber..(launch.versionBranch == "dev" and " (Dev)" or launch.versionBranch == "beta" and " (Beta)" or "")
 	end
@@ -392,38 +362,7 @@ function main:Shutdown()
 	self:SaveSettings()
 end
 
--- The pages are laid out for a window of about this size
-local fitWidth, fitHeight = 1840, 960
-
--- How much bigger than normal everything should be drawn in a window of this many pixels, in percent
-function main:GetFittingScale(width, height, systemPercent)
-	local percent = m_floor(m_min(width / fitWidth, height / fitHeight) * 4) * 25
-	return m_max(systemPercent, m_min(250, percent))
-end
-
--- Unless a scale was picked in the options, a large window shows everything bigger instead of leaving it small with empty space around it
-function main:UpdateScale()
-	if not GetScreenScale or not GetScreenSize then
-		return
-	end
-	local width, height = GetScreenSize()
-	local picked = self.dpiScaleOverridePercent
-	if width < 1 or height < 1 or self.scaledWidth == width and self.scaledHeight == height and self.scaledPicked == picked then
-		return
-	end
-	self.scaledWidth, self.scaledHeight, self.scaledPicked = width, height, picked
-	SetDPIScaleOverridePercent(picked)
-	if picked == 0 then
-		local systemPercent = m_floor(GetScreenScale() * 100 + 0.5)
-		local percent = self:GetFittingScale(width, height, systemPercent)
-		if percent > systemPercent then
-			SetDPIScaleOverridePercent(percent)
-		end
-	end
-end
-
 function main:OnFrame()
-	self:UpdateScale()
 	self.screenW, self.screenH = GetVirtualScreenSize()
 
 	if self.screenH > self.screenW then
@@ -508,6 +447,10 @@ function main:OnFrame()
 	end
 
 	-- Draw main controls
+	Theme:Set("lineSoft")
+	DrawImage(nil, 0, self.screenH - 58, Theme.sideBarWidth, 58)
+	Theme:Set("bar")
+	DrawImage(nil, 0, self.screenH - 57, Theme.sideBarWidth - 1, 57)
 	self:DrawControls(self.viewPort)
 
 	if self.popups[1] then
@@ -747,6 +690,7 @@ function main:LoadSettings(ignoreBuild)
 				end
 				if node.attrib.dpiScaleOverridePercent then
 					self.dpiScaleOverridePercent = tonumber(node.attrib.dpiScaleOverridePercent) or 0
+					SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 				end
 			end
 		end
@@ -998,8 +942,8 @@ function main:OpenOptionsPopup(savedState)
 		local headerBGColor = Theme.colors.line
 		controls["section-" .. id .. "-bg"] = new("RectangleOutlineControl"):RectangleOutlineControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 8, currentY + 26, columnWidth - (scrollBarWidth * 2) - 17, 0 }, headerBGColor, 1)
 		nextRow(.2)
-		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 10, currentY, 0, 18 }, Theme.accentCode .. title)
-		controls["section-" .. id .. "-label"].font = Theme.headingFont
+		controls["section-" .. id .. "-label"] = new("LabelControl"):LabelControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + scrollBarWidth + 10, currentY, 0, 18 }, Theme.giltCode .. title)
+		controls["section-" .. id .. "-label"].font = "FONTIN SC"
 		nextRow(1.5)
 	end
 
@@ -1036,7 +980,7 @@ function main:OpenOptionsPopup(savedState)
 
 	nextRow()
 	controls.dpiScaleOverride = new("DropDownControl"):DropDownControl({ "TOPLEFT", controls.sectionAnchor, "TOPLEFT" }, { currentX + defaultLabelPlacementX, currentY, 150, 18 }, {
-		{ label = "Fit the window", percent = 0 },
+		{ label = "Use system default", percent = 0 },
 		{ label = "100%", percent = 100 },
 		{ label = "125%", percent = 125 },
 		{ label = "150%", percent = 150 },
@@ -1046,13 +990,13 @@ function main:OpenOptionsPopup(savedState)
 		{ label = "250%", percent = 250 },
 	}, function(index, value)
 		self.dpiScaleOverridePercent = value.percent
-		self:UpdateScale()
+		SetDPIScaleOverridePercent(value.percent)
 		self.screenW, self.screenH = GetVirtualScreenSize() -- refresh screen size immediately
 		self:ClosePopup()
 		self:OpenOptionsPopup(savedState)
 	end)
-	controls.dpiScaleOverrideLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.dpiScaleOverride, "LEFT" }, { defaultLabelSpacingPx, 0, 0, 16 }, "^7Size of everything:")
-	controls.dpiScaleOverride.tooltipText = "^7Fit the window makes text, pictures and buttons bigger in a large window.\nPick a percentage to always use that size."
+	controls.dpiScaleOverrideLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.dpiScaleOverride, "LEFT" }, { defaultLabelSpacingPx, 0, 0, 16 }, "^7UI scaling override:")
+	controls.dpiScaleOverride.tooltipText = "Overrides Windows DPI scaling inside Path of Building.\nChoose a percentage between 100% and 250% or revert to the system default."
 	controls.dpiScaleOverride:SelByValue(self.dpiScaleOverridePercent, "percent")
 
 	nextRow()
@@ -1290,6 +1234,7 @@ function main:OpenOptionsPopup(savedState)
 		if not launch.devMode then
 			main:SetManifestBranch(self.betaTest and "beta" or "master")
 		end
+		SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 		main:ClosePopup()
 		main:SaveSettings()
 	end)
@@ -1323,6 +1268,7 @@ function main:OpenOptionsPopup(savedState)
 		self.showAllItemAffixes = savedState.showAllItemAffixes
 		self.disableScrollControlInteraction = savedState.disableScrollControlInteraction
 		self.dpiScaleOverridePercent = savedState.dpiScaleOverridePercent
+		SetDPIScaleOverridePercent(self.dpiScaleOverridePercent)
 		main:ClosePopup()
 	end)
 
@@ -1548,11 +1494,6 @@ function main:OpenAboutPopup(helpSectionIndex)
 		controls.changelog.controls.scrollBar.offset = helpSections[helpSectionIndex].height * textSize
 	end
 	self:OpenPopup(popupWidth, 628, "About", controls)
-end
-
---- Whether the home page of a build is open, which has no side bar
-function main:IsHomePage()
-	return self.mode == "BUILD" and self.modes.BUILD.viewMode == "HOME"
 end
 
 function main:DrawBackground(viewPort, keepLayer)

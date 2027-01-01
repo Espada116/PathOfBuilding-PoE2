@@ -50,7 +50,7 @@ function listMode:Init(selBuildName, subPath)
 		return -math.floor(self.controls.buildList:GetProperty("width") / 2)
 	end
 	self.controls.title = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchor, "TOP" }, { listLeft, 14, 0, 28 }, "Your builds")
-	self.controls.title.font = Theme.headingFont
+	self.controls.title.font = "FONTIN SC"
 	self.controls.new = new("ButtonControl"):ButtonControl({ "TOPLEFT", self.anchor, "TOP" }, { listLeft, 54, 96, 24 }, "New build", function()
 		main:SetMode("BUILD", false, "Unnamed build")
 	end)

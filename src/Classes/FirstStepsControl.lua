@@ -39,11 +39,12 @@ function FirstStepsClass:FirstStepsControl(build)
 	end
 	-- Centred over the tree
 	self.x = function()
-		return m_floor(build:GetContentX() + (main.screenW - build:GetContentX() - width) / 2)
+		return m_floor(Theme.sideBarWidth + (main.screenW - Theme.sideBarWidth - width) / 2)
 	end
 	self.y = function()
+		local top = Theme.headerHeight + Theme.tabBarHeight
 		local _, height = self:GetSize()
-		return m_floor((main.screenH - height) / 2)
+		return m_floor(top + (main.screenH - top - height) / 2)
 	end
 	self.height = function()
 		if self.step == "CLASS" then
@@ -138,7 +139,7 @@ function FirstStepsClass:Draw()
 	local x, y = self:GetPos()
 	local _, height = self:GetSize()
 	Theme:Box(x, y, width, height, "panel", "line")
-	DrawString(x + padding, y + 18, "LEFT", 24, Theme.headingFont, Theme.headingCode..(self.step == "CLASS" and "Pick your class" or "Start your build"))
+	DrawString(x + padding, y + 18, "LEFT", 24, "FONTIN SC", Theme.giltCode..(self.step == "CLASS" and "Pick your class" or "Start your build"))
 	DrawString(x + padding, y + 47, "LEFT", 16, "VAR", self.step == "CLASS" and "^7Next you choose your main skill. You can change both later." or "^7How do you want to begin?")
 	local hovered = self:IsMouseOver() and select(2, self:GetHoveredButton())
 	for index, button in ipairs(self:GetButtons()) do

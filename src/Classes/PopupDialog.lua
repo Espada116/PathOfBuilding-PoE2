@@ -44,9 +44,13 @@ function PopupDialogClass:Draw(viewPort)
 	local x, y = self:GetPos()
 	local width, height = self:GetSize()
 	-- Draw dialog background, with the title in a header that sits on top of the box
-	Theme:Box(x - 1, y - 21, width + 2, height + 22, "panel", "line", 8)
-	Theme:Set("text")
-	DrawString(x + m_floor(width / 2), y - 17, "CENTER_X", 18, Theme.headingFont, self:GetProperty("title"))
+	Theme:Box(x - 1, y - 21, width + 2, height + 22, "panel", "lineHover")
+	Theme:Set("bar")
+	DrawImage(nil, x, y - 20, width, 24)
+	Theme:Set("lineSoft")
+	DrawImage(nil, x, y + 4, width, 1)
+	Theme:Set("gilt")
+	DrawString(x + m_floor(width / 2), y - 17, "CENTER_X", 18, "FONTIN SC", self:GetProperty("title"))
 	if self.scrollBarFunc then
 		self.scrollBarFunc()
 	end

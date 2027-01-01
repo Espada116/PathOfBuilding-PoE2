@@ -99,7 +99,7 @@ function SliderClass:Draw(viewPort)
 		if self.dragging or mOverComp == "KNOB" then
 			SetDrawColor(1, 1, 1)
 		else
-			Theme:Set("accent")
+			Theme:Set("gilt")
 		end
 		local knobX = self:GetKnobXForVal()
 		if self.divCount then

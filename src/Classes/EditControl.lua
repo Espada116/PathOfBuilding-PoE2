@@ -36,9 +36,6 @@ local function newlineCount(str)
 	end
 end
 
--- Space between the left edge and the text
-local TEXT_INSET = 6
-
 ---@class EditControl: ControlHost, Control, UndoHandler, TooltipHost
 local EditClass = newClass("EditControl", "ControlHost", "Control", "UndoHandler", "TooltipHost")
 
@@ -250,12 +247,15 @@ function EditClass:Draw(viewPort, noTooltip)
 	local width, height = self:GetSize()
 	local enabled = self:IsEnabled()
 	local mOver = self:IsMouseOver()
-	Theme:Box(x, y, width, height, not enabled and "panel" or (self.hasFocus or mOver) and "bar" or "field", self.hasFocus and "accent" or Theme:Outline(enabled, mOver))
+	Theme:Box(x, y, width, height, not enabled and "panel" or (self.hasFocus or mOver) and "bar" or "field", self.hasFocus and "gilt" or Theme:Outline(enabled, mOver))
 	if enabled and self.borderFunc and not (self.hasFocus or mOver) then
 		SetDrawColor(self.borderFunc())
-		Theme:Outlined(m_floor(x), m_floor(y), width, height, "field")
+		DrawImage(nil, x + 1, y, width - 2, 1)
+		DrawImage(nil, x + 1, y + height - 1, width - 2, 1)
+		DrawImage(nil, x, y + 1, 1, height - 2)
+		DrawImage(nil, x + width - 1, y + 1, 1, height - 2)
 	end
-	local textX = x + TEXT_INSET
+	local textX = x + 2
 	local textY = y + 2
 	local textHeight = self.lineHeight or (height - 4)
 	if self.prompt then
@@ -477,7 +477,7 @@ function EditClass:OnKeyDown(key, doubleClick)
 			self.drag = true
 			local x, y = self:GetPos()
 			local width, height = self:GetSize()
-			local textX = x + TEXT_INSET
+			local textX = x + 2
 			local textY = y + 2
 			local textHeight = self.lineHeight or (height - 4)
 			if self.prompt then

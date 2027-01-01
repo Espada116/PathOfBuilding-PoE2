@@ -45,9 +45,9 @@ function TextListClass:Draw(viewPort)
 		local lineY = -scrollBar.offset
 		for _, lineInfo in ipairs(self.list) do
 			if lineInfo.section and colIndex == 1 then
-				DrawString(4, lineY + 9, "LEFT", 16, Theme.headingFont, Theme.headingCode..lineInfo.section)
+				DrawString(4, lineY + 9, "LEFT", 16, "FONTIN SC", Theme.giltCode..lineInfo.section)
 				Theme:Set("lineSoft")
-				DrawImage(nil, 12 + DrawStringWidth(16, Theme.headingFont, lineInfo.section), lineY + 18, width, 1)
+				DrawImage(nil, 12 + DrawStringWidth(16, "FONTIN SC", lineInfo.section), lineY + 18, width, 1)
 			end
 			if lineInfo[colIndex] then
 				local textHeight = lineInfo.textHeight or lineInfo.height
